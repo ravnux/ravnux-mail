@@ -1,0 +1,14 @@
+[package]
+name = "ravnux-mail"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "wayland", "x11", "default_fonts", "accesskit"] }
+epaint = { version = "0.38.1", default-features = false, features = ["color_fonts"] }
+ravnux-mail-core = { path = "../core" }
+winit = { version = "0.30", default-features = false, features = ["wayland-csd-adwaita"] }
+url = "2"
+zeroize = "1"
+rfd = { version = "0.17", default-features = false, features = ["xdg-portal"] }

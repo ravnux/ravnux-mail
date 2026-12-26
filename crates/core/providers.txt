@@ -1,0 +1,165 @@
+# Mail providers known to RAVNUX Mail.
+# name ; domains ; mail exchangers ; IMAP ; POP3 ; SMTP ; login name ; note
+# "+" after a port means STARTTLS, all others use TLS from the start.
+# Server data: Thunderbird ISPDB (https://github.com/thunderbird/autoconfig,
+# Mozilla Public License 2.0, https://mozilla.org/MPL/2.0/) and the help pages
+# of the providers. This file is available under the same license.
+1&1 / IONOS;online.de onlinehome.de sofortstart.de sofort-start.de sofortsurf.de sofort-surf.de go4more.de kundenserver.de schlund.de;;imap.1und1.de:993;pop.1und1.de:995;smtp.1und1.de:465;full;-
+126.com;126.com;;imap.126.com:993;-;smtp.126.com:465;full;app
+163.com;163.com;;imap.163.com:993;-;smtp.163.com:465;full;app
+A1;a1.net aon.at;;securemail.a1.net:993;-;securemail.a1.net:587+;full;-
+ABV;abv.bg;;imap.abv.bg:993;pop3.abv.bg:995;smtp.abv.bg:465;full;-
+ACTIVE 24;active24.com smtp.cz;;email.active24.com:993;email.active24.com:995;email.active24.com:465;full;-
+AOL;aol.com aim.com netscape.net netscape.com compuserve.com cs.com wmconnect.com aol.de aol.it aol.fr aol.es aol.se aol.co.uk aol.co.nz aol.com.au aol.com.ar aol.com.br aol.com.mx;;imap.aol.com:993;pop.aol.com:995;smtp.aol.com:465;full;app
+Aruba;pec.it arubapec.it mypec.eu gigapec.it ingpec.eu;;imaps.pec.aruba.it:993;-;smtps.pec.aruba.it:465;full;-
+AT&T;ameritech.net att.net bellsouth.net currently.com flash.net nvbell.net pacbell.net prodigy.net sbcglobal.net snet.net swbell.net wans.net;;imap.mail.att.net:993;inbound.att.net:995;outbound.att.net:465;full;app
+Atlas;atlas.cz;;imap.atlas.cz:993;pop3.atlas.cz:995;smtp.centrum.cz:465;full;-
+BC Mail;bell.net sympatico.ca;;imap.bell.net:993;pophm.sympatico.ca:995;smtphm.sympatico.ca:587+;full;-
+Bluewin;bluewin.ch bluemail.ch;;imaps.bluewin.ch:993;pop3s.bluewin.ch:995;smtpauths.bluewin.ch:465;full;-
+Blueyonder;blueyonder.co.uk;;imap4.blueyonder.co.uk:993;pop3.blueyonder.co.uk:995;smtp.blueyonder.co.uk:465;full;-
+BOL;bol.com.br;;imap.bol.com.br:993;pop3.bol.com.br:995;smtps.bol.com.br:465;local;-
+Bouygues Bbox;bbox.fr;;imap.bbox.fr:993;-;smtp.bbox.fr:465;full;-
+Bright House;brighthouse.com;;mail.brighthouse.com:993;-;mail.brighthouse.com:587;full;-
+BT Mail;btinternet.com btopenworld.com talk21.com;;mail.btinternet.com:993;mail.btinternet.com:995;mail.btinternet.com:465;full;-
+CC9;cc9.ne.jp;;pop.cc9.ne.jp:993;pop.cc9.ne.jp:995;msa.cc9.ne.jp:465;local;-
+CEK-Net;cek.ne.jp;;imap.cek.ne.jp:993;mail.cek.ne.jp:995;smtpa.cek.ne.jp:465;full;-
+Centrum;centrum.cz;;imap.centrum.cz:993;pop3.centrum.cz:995;smtp.centrum.cz:465;full;-
+CenturyLink;centurylink.net embarqmail.com myctl.net q.com;;mail.centurylink.net:993;pop.centurylink.net:995;smtp.centurylink.net:587+;full;-
+CGL email;cgl.ucsf.edu;;plato.cgl.ucsf.edu:993;-;plato.cgl.ucsf.edu:587+;local;-
+Charter;charter.net spectrum.net bresnan.net;;mobile.charter.net:993;mobile.charter.net:995;mobile.charter.net:587;full;-
+Clustermail;clustermail.de;;mail.clustermail.de:993;mail.clustermail.de:995;mail.clustermail.de:587+;full;-
+Cogeco;cogeco.ca;;imap.cogeco.ca:993;pop.cogeco.ca:995;smtp.cogeco.ca:587+;full;-
+Cogeco Québec;cgocable.ca;;imap.cgocable.ca:993;pop.cgocable.ca:995;smtp.cgocable.ca:587+;full;-
+Comcast;comcast.net;;imap.comcast.net:993;mail.comcast.net:995;smtp.comcast.net:465;full;-
+CounterMail;countermail.com;;imap1.countermail.com:993;-;imap1.countermail.com:465;full;app
+Daum;daum.net hanmail.net;;imap.daum.net:993;pop.daum.net:995;smtp.daum.net:465;full;app
+Disroot;disroot.org;;disroot.org:993;-;disroot.org:587+;full;-
+domainFACTORY;ispgateway.de;;sslin.df.eu:993;sslin.df.eu:995;sslout.df.eu:465;full;-
+DonDominio/MrDomain;dondominio.com;;imap.dondominio.com:993;pop3.dondominio.com:995;smtp.dondominio.com:465;full;-
+EarthLink;earthlink.net ix.netcom.com;;imap.earthlink.net:993;pop.earthlink.net:995;smtpauth.earthlink.net:587+;full;-
+EarthLink MindSpring;mindspring.com;;imap.earthlink.net:993;pop.mindspring.com:995;smtpauth.earthlink.net:587+;full;-
+EarthLink PeoplePC;peoplepc.com;;imap.earthlink.net:993;pop.peoplepc.com:995;smtpauth.earthlink.net:587+;full;-
+EducaMadrid;educa.madrid.org;;imap.educa.madrid.org:993;pop.educa.madrid.org:995;smtp01.educa.madrid.org:465;local;-
+Elpasotel;elpasotel.net;;mail.elpasotel.net:993;pop3.elpasotel.net:995;smtp.elpasotel.net:587+;full;-
+email.it;email.it;;in.email.it:993;pop.email.it:995;out.email.it:465;full;-
+Fastmail;messagingengine.com;;imap.fastmail.com:993;pop.fastmail.com:995;smtp.fastmail.com:465;full;-
+Fastweb;fastwebnet.it;;imap.fastwebnet.it:993;-;smtp.fastwebnet.it:587+;full;-
+Freebox;free.fr;;imap.free.fr:993;pop.free.fr:995;smtp.free.fr:465;local;-
+freenet;freenet.de;freenet.de;mx.freenet.de:993;mx.freenet.de:995;mx.freenet.de:465;full;enable
+G-Hosting.cz a Station.cz;gransy.com internetserver.cz;;imap.gransy.com:993;imap.gransy.com:995;smtp.gransy.com:465;full;-
+Gandi;gandi.net;gandi.net;mail.gandi.net:993;mail.gandi.net:995;mail.gandi.net:465;full;-
+Gigahost;gigahost.dk;;mail.gigahost.dk:993;mail.gigahost.dk:995;smtp.gigahost.dk:587+;full;-
+Gmail;gmail.com googlemail.com google.com jazztel.es nyu.edu telus.net telusplanet.net;google.com googlemail.com;imap.gmail.com:993;pop.gmail.com:995;smtp.gmail.com:465;full;app
+GMX;gmx.com gmx.tm gmx.us gmx.co.uk gmx.es gmx.fr gmx.ca gmx.cn gmx.co.in gmx.com.br gmx.com.my gmx.hk gmx.ie gmx.ph gmx.pt gmx.ru gmx.se gmx.sg gmx.tw gmx.com.tr gmx.it gmx.li;;imap.gmx.com:993;pop.gmx.com:995;mail.gmx.com:465;full;-
+GMX;gmx.net gmx.de gmx.at gmx.ch gmx.eu gmx.biz gmx.org gmx.info mein.gmx mail.gmx email.gmx;gmx.net;imap.gmx.net:993;pop.gmx.net:995;mail.gmx.net:465;full;enable
+Hetzner;your-server.de;your-server.de;mail.your-server.de:993;-;mail.your-server.de:465;full;-
+Hushmail;hushmail.com;;imap.hushmail.com:993;pop.hushmail.com:995;smtp.hushmail.com:465;full;-
+iCloud;mac.com me.com icloud.com;icloud.com;imap.mail.me.com:993;-;smtp.mail.me.com:587+;local;app
+Interia;interia.pl interia.eu interia.com poczta.fm vip.interia.pl intmail.pl adresik.net pacz.to pisz.to ogarnij.se;;poczta.interia.pl:993;-;poczta.interia.pl:465;full;-
+IONOS;ionos.de 1und1.de;kundenserver.de ionos.de 1and1.com ionos.com;imap.ionos.de:993;pop.ionos.de:995;smtp.ionos.de:465;full;-
+IPAX;ipax.at;;mail.ipax.at:993;-;mail.ipax.at:465;full;-
+iネット飯山;iiyama-catv.ne.jp;;imap.iiyama-catv.ne.jp:993;mail.iiyama-catv.ne.jp:995;smtpa.iiyama-catv.ne.jp:465;full;-
+Janis;janis.or.jp;;imaps.janis.or.jp:993;pops.janis.or.jp:995;smtps.janis.or.jp:465;full;-
+JET;jet.ne.jp;;imap.jet.ne.jp:993;pop.jet.ne.jp:995;smtp.jet.ne.jp:465;local;-
+Jubii Mail;mail.jubii.dk christensen.dk christiansen.dk eriksen.dk frandsen.dk frederiksen.dk hansen.dk henningsen.dk henriksen.dk iversen.dk jacobsen.dk jakobsen.dk johansen.dk knudsen.dk larsen.dk laursen.dk madsen.dk mathiesen.dk mikaelsen.dk mikkelsen.dk mortensen.dk olesen.dk pedersen.dk petersen.dk poulsen.dk rasmussen.dk simonsen.dk sorensen.dk svendsen.dk thomsen.dk vestergaard.dk 123mail.dk 12fuel.dk 12mail.dk 12move.dk 2night.dk 2senior.dk 9260.dk anarki.dk anderledes.dk backbone.dk bedstemail.dk begavet.dk bemybaby.dk bitnisse.dk city.dk cool.dk cyberdude.dk cyberjunkie.dk dancemail.dk e-box.dk elinstallatoer.dk elsker.dk elvis.dk email.dk e-mail.dk e-postboks.dk fald.dk fedt.dk feminin.dk flirt.dk forening.dk fraekkert.dk funkymail.dk gadefejer.dk gaf-net.dk gason.dk grin.dk groovymail.dk grov.dk hammergod.dk hardworking.dk heaven.dk heavymail.dk hemmelig.dk hippie.dk huleboer.dk husk-mig.dk hyperpost.dk iloveu.dk inbound.dk indbakke.dk infile.dk info.dk io.dk it.dk jubii.dk jubiichat.dk jubiiconnect.dk jubiigames.dk jubiimail.dk jubiipost.dk jubiipostadresse.dk jyde.dk klog.dk knus.dk krudt.dk kulturel.dk kvalme.dk lazy.dk lystig.dk mail4.dk mail6.dk mail8.dk maildanmark.dk mail-mig.dk mailroyal.dk mailster.dk manmail.dk maskulin.dk min-postkasse.dk minprivatemail.dk musling.dk natteliv.dk netbruger.dk nicemail.dk nospam.dk pedal.dk pengemand.dk pokerface.dk popme.dk postman.dk privatmail.dk privatpost.dk quake.dk ready.dk retromail.dk ringmybell.dk secret.dk sexysurfer.dk skrivnu.dk sleepy.dk sporty.dk submail.dk superbruger.dk talent.dk tanke.dk tastmig.dk taxidriver.dk teens.dk teknik.dk tjekket.dk trashcan.dk trustme.dk ungdom.dk video.dk vittig.dk wildwildweb.dk zoomail.dk zybermail.dk;;imap.jubii.dk:993;imap.jubii.dk:995;smtp.jubii.dk:465;full;-
+Juno;juno.com;;imap.juno.com:993;pop.juno.com:995;smtp.juno.com:465;full;-
+Kakao;kakao.com;;imap.kakao.com:993;pop.kakao.com:995;smtp.kakao.com:465;full;app
+KELCOM;kelcom.net;;pop.kelcom.net:993;pop.kelcom.net:995;smtp.kelcom.net:587+;full;-
+KPN;kpnmail.nl kpnplanet.nl planet.nl wxs.nl hetnet.nl freeler.nl snelnet.net on.nl onsbrabantnet.nl onsmail.nl onsnet.nu onsneteindhoven.nl onsnetnuenen.nl xs4all.nl telfort.nl tip.nl tiscali.nl tiscalimail.nl;;imap.kpnmail.nl:993;pop.kpnmail.nl:995;smtp.kpnmail.nl:465;full;-
+LaPoste;laposte.net;;imap.laposte.net:993;pop.laposte.net:995;smtp.laposte.net:465;local;-
+Libero;libero.it iol.it blu.it inwind.it giallo.it;;imapmail.libero.it:993;popmail.libero.it:995;smtp.libero.it:465;full;-
+mail.com;mail.com mail.org email.com post.com usa.com accountant.com consultant.com dr.com engineer.com cheerful.com techie.com linuxmail.org europe.com london.com uymail.com myself.com iname.com writeme.com 2die4.com activist.com adexec.com africamail.com aircraftmail.com alabama.usa.com alaska.usa.com allergist.com alumni.com alumnidirector.com americamail.com amorous.com angelic.com archaeologist.com arizona.usa.com artlover.com asia-mail.com atheist.com australiamail.com bartender.net berlin.com bigger.com bikerider.com birdlover.com blader.com boardermail.com brazilmail.com brew-master.com california.usa.com californiamail.com caress.com catlover.com chef.net chemist.com chinamail.com clerk.com cliffhanger.com collector.org columnist.com comic.com computer4u.com contractor.net coolsite.net counsellor.com count.com couple.com cutey.com cyberdude.com cybergal.com cyber-wizard.com dallasmail.com dbzmail.com deliveryman.com diplomats.com disciples.com doctor.com doglover.com doramail.com dublin.com earthling.net elvisfan.com englandmail.com europemail.com execs.com fan.com feelings.com financier.com fireman.net florida.usa.com footballer.com gardener.com geologist.com germanymail.com graduate.org graphic-designer.com hackermail.com hairdresser.net hilarious.com hockeymail.com homemail.com hot-shot.com hour.com humanoid.net illinois.usa.com innocent.com inorbit.com instruction.com instructor.net insurer.com irelandmail.com italymail.com japan.com journalist.com keromail.com kittymail.com koreamail.com lawyer.com legislator.com loveable.com lovecat.com mad.scientist.com madonnafan.com madrid.com marchmail.com mexicomail.com mindless.com minister.com mobsters.com monarchy.com moscowmail.com munich.com musician.org muslim.com newyork.usa.com null.net nycmail.com oath.com optician.com pacificwest.com petlover.com photographer.net playful.com poetic.com politician.com popstar.com presidency.com priest.com programmer.net publicist.com realtyagent.com reborn.com reggaefan.com religious.com repairman.com representative.com rescueteam.com revenue.com rocketship.com rockfan.com rome.com royal.net saintly.com salesperson.net sanfranmail.com scientist.com scotlandmail.com secretary.net seductive.com singapore.com snakebite.com songwriter.net soon.com spainmail.com teachers.org technologist.com texas.usa.com thegame.com therapist.net toke.com tokyo.com toothfairy.com tvstar.com umpire.com wallet.com webname.com weirdness.com who.net whoever.com winning.com witty.com worker.com workmail.com yours.com;;imap.mail.com:993;pop.mail.com:995;smtp.mail.com:465;full;-
+mail.de;mail.de;mail.de;imap.mail.de:993;pop.mail.de:995;smtp.mail.de:465;full;-
+mail.ru;mail.ru inbox.ru list.ru bk.ru corp.mail.ru;mail.ru;imap.mail.ru:993;pop.mail.ru:995;smtp.mail.ru:465;full;app
+mailbox.org;mailbox.org;mailbox.org;imap.mailbox.org:993;pop3.mailbox.org:995;smtp.mailbox.org:465;full;-
+Mailfence;mailfence.com;;imap.mailfence.com:993;-;smtp.mailfence.com:465;local;app
+Mailo;mailo.com mailo.fr net-c.com net-c.fr net-c.it net-c.es net-c.nl net-c.be netc.fr netc.eu netc.it netcourrier.com mailoo.org francemel.fr;;mail.mailo.com:993;-;mail.mailo.com:465;full;-
+Mediacom;mediacombb.net mchsi.com;;mail.mediacombb.net:993;mail.mediacombb.net:995;smtp.mediacombb.net:587+;full;-
+Microsoft 365;office365.com onmicrosoft.com mail.protection.outlook.com mx.microsoft;;outlook.office365.com:993;outlook.office365.com:995;smtp.office365.com:587+;full;oauth
+Migadu;migadu.com;migadu.com;imap.migadu.com:993;-;smtp.migadu.com:465;full;-
+MIT;mit.edu;;outlook.office365.com:993;-;outgoing.mit.edu:465;full;oauth
+Mnetメール;mnet.ne.jp;;mail.mnet.ne.jp:993;mail.mnet.ne.jp:995;mail.mnet.ne.jp:587+;full;-
+mopera U;mopera.net;;mail.mopera.net:993;mail.mopera.net:995;mail.mopera.net:465;local;-
+Murena;e.email murena.io;;mail.ecloud.global:993;-;mail.ecloud.global:587+;full;-
+Naver;naver.com;;imap.naver.com:993;pop.naver.com:995;smtp.naver.com:465;full;-
+NetCologne;netcologne.de;;imap.netcologne.de:993;pop3.netcologne.de:995;smtp.netcologne.de:465;full;-
+NetZero;netzero.net netzero.com;;imap.netzero.com:993;pop.netzero.com:995;smtp.netzero.com:465;full;-
+Nili;nili.ca;;email.nili.email:993;email.nili.email:995;email.nili.email:465;full;-
+NTL World;ntlworld.com;;imap.ntlworld.com:993;pop3.ntlworld.com:995;smtp.ntlworld.com:465;full;-
+o2;o2.pl go2.pl tlen.pl prokonto.pl;;poczta.o2.pl:993;poczta.o2.pl:995;poczta.o2.pl:465;local;-
+o2;o2online.de;;mail.o2online.de:993;pop.o2online.de:995;smtp.o2online.de:465;full;-
+o2;o2mail.de alice.de hanse.net hansenet.de;;mail.o2mail.de:993;mail.o2mail.de:995;mail.o2mail.de:465;full;-
+one.com;one.com;one.com;imap.one.com:993;-;send.one.com:465;full;-
+Onet;onet.pl onet.eu poczta.onet.pl poczta.onet.eu op.pl vp.pl autograf.pl buziaczek.pl amorki.pl republika.pl adres.pl cyberia.pl onet.com.pl opoczta.pl pseudonim.pl spoko.pl vip.onet.pl;;imap.poczta.onet.pl:993;pop3.poczta.onet.pl:995;smtp.poczta.onet.pl:465;full;-
+Optimum;optonline.net optimum.net;;mail.optimum.net:993;-;mail.optimum.net:465;full;-
+Optus;optusnet.com.au;;mail.optusnet.com.au:993;-;mail.optusnet.com.au:465;full;-
+Orange;orange.fr wanadoo.fr;;imap.orange.fr:993;pop.orange.fr:995;smtp.orange.fr:465;full;-
+Outlook;hotmail.com live.com msn.com outlook.com windowslive.com outlook.at outlook.be outlook.cl outlook.cz outlook.de outlook.dk outlook.es outlook.fr outlook.hu outlook.ie outlook.in outlook.it outlook.jp outlook.kr outlook.lv outlook.my outlook.ph outlook.pt outlook.sa outlook.sg outlook.sk outlook.co.id outlook.co.il outlook.co.th outlook.com.ar outlook.com.au outlook.com.br outlook.com.gr outlook.com.tr outlook.com.vn hotmail.be hotmail.ca hotmail.cl hotmail.cz hotmail.de hotmail.dk hotmail.es hotmail.fi hotmail.fr hotmail.gr hotmail.hu hotmail.it hotmail.lt hotmail.lv hotmail.my hotmail.nl hotmail.no hotmail.ph hotmail.rs hotmail.se hotmail.sg hotmail.sk hotmail.co.id hotmail.co.il hotmail.co.in hotmail.co.jp hotmail.co.kr hotmail.co.th hotmail.co.uk hotmail.co.za hotmail.com.ar hotmail.com.au hotmail.com.br hotmail.com.hk hotmail.com.tr hotmail.com.tw hotmail.com.vn live.at live.be live.ca live.cl live.cn live.de live.dk live.fi live.fr live.hk live.ie live.in live.it live.jp live.nl live.no live.ru live.se live.co.jp live.co.kr live.co.uk live.co.za live.com.ar live.com.au live.com.mx live.com.my live.com.ph live.com.pt live.com.sg livemail.tw olc.protection.outlook.com;outlook.com;outlook.office365.com:993;outlook.office365.com:995;smtp-mail.outlook.com:587+;full;oauth
+OVH;ovh.net;ovh.net;ssl0.ovh.net:993;ssl0.ovh.net:995;ssl0.ovh.net:465;full;-
+OX Cloud EU;cloudeu.xion.oxcs.net;;imap.eu.appsuite.cloud:993;pop.eu.appsuite.cloud:995;smtp.eu.appsuite.cloud:587+;full;-
+OX Cloud US;cloudus.xion.oxcs.net;;imap.us.appsuite.cloud:993;pop.us.appsuite.cloud:995;smtp.us.appsuite.cloud:587+;full;-
+PenTeleData;ptd.net;;promail.ptd.net:993;promail.ptd.net:995;promail.ptd.net:465;local;-
+Pobox;pobox.com;;mail.pobox.com:993;mail.pobox.com:995;smtp.pobox.com:465;full;-
+Poczta WP;wp.pl;;imap.wp.pl:993;pop3.wp.pl:995;smtp.wp.pl:465;local;-
+PosteCert;postecert.it;;mail.postecert.it:993;mail.postecert.it:995;mail.postecert.it:465;full;-
+Posteo;posteo.de posteo.at posteo.be posteo.ca posteo.ch posteo.cl posteo.co posteo.co.uk posteo.com posteo.com.br posteo.cr posteo.cz posteo.dk posteo.ee posteo.es posteo.eu posteo.fi posteo.gl posteo.gr posteo.hn posteo.hr posteo.hu posteo.ie posteo.in posteo.is posteo.it posteo.jp posteo.la posteo.li posteo.lt posteo.lu posteo.me posteo.mx posteo.my posteo.net posteo.nl posteo.no posteo.nz posteo.org posteo.pe posteo.pl posteo.pm posteo.pt posteo.ro posteo.se posteo.sg posteo.si posteo.tn posteo.uk posteo.us;posteo.de;posteo.de:993;posteo.de:995;posteo.de:465;full;-
+Proximus;skynet.be proximus.be belgacom.net kidcity.be;;imap.proximus.be:993;pop.proximus.be:995;relay.proximus.be:587+;full;-
+Purelymail;purelymail.com cheapermail.com placeq.com rethinkmail.com worldofmail.com;purelymail.com;imap.purelymail.com:993;-;smtp.purelymail.com:465;full;-
+qq.com;qq.com foxmail.com;;imap.qq.com:993;-;smtp.qq.com:465;full;app
+rackspace;emailsrvr.com;;secure.emailsrvr.com:993;-;secure.emailsrvr.com:465;full;-
+Rambler;rambler.ru;;imap.rambler.ru:993;pop.rambler.ru:995;smtp.rambler.ru:465;full;-
+Registrator.cz;one.cz;;imap.registrator.cz:993;pop3.registrator.cz:995;smtp.registrator.cz:587+;full;-
+Riseup;riseup.net;;mail.riseup.net:993;-;mail.riseup.net:465;full;-
+RR/TWC;rr.com *.rr.com roadrunner.com twc.com;;mail.twc.com:993;mail.twc.com:995;mail.twc.com:587+;full;-
+Runbox;runbox.com;;mail.runbox.com:993;-;mail.runbox.com:465;full;-
+SAPO;sapo.pt sapo.cv sapo.ao sapo.mz sapo.tl meo.pt;;imap.sapo.pt:993;pop.sapo.pt:995;smtp.sapo.pt:465;full;-
+schwaz.net;schwaz.net;;imap.schwaz.net:993;pop3.schwaz.net:995;mail.schwaz.net:465;full;-
+Seznam;seznam.cz email.cz post.cz spoluzaci.cz;;imap.seznam.cz:993;pop3.seznam.cz:995;smtp.seznam.cz:465;full;-
+SFR;sfr.fr neuf.fr club-internet.fr;;imap.sfr.fr:993;pop.sfr.fr:995;smtp.sfr.fr:465;full;-
+Shaw;shaw.ca;;imap.shaw.ca:993;-;mail.shaw.ca:587+;full;-
+Sky;sky.com;;imap.tools.sky.com:993;pop.tools.sky.com:995;smtp.tools.sky.com:465;full;-
+SoftBank;i.softbank.jp;;imap.softbank.jp:993;-;smtp.softbank.jp:465;local;-
+Sparklight;cableone.net;;mail.cableone.net:993;mail.cableone.net:995;mail.cableone.net:465;full;-
+StartMail;startmail.com;;imap.startmail.com:993;-;smtp.startmail.com:465;full;app
+STRATO;strato.de rzone.de;rzone.de;imap.strato.de:993;pop3.strato.de:995;smtp.strato.de:465;full;-
+Suddenlink;suddenlink.net;;imap.suddenlink.net:993;-;smtp.suddenlink.net:465;full;-
+Sunrise;sunrise.ch;;imap.sunrise.ch:993;-;smtp2.sunrise.ch:465;full;-
+TalkTalk;talktalk.net pipex.com dsl.pipex.com lineone.net tiscali.co.uk onetel.com onetel.net tinyworld.co.uk tinyonline.co.uk homechoice.co.uk homecall.co.uk screaming.net toucansurf.com ukgateway.net worldonline.co.uk;;mail.talktalk.net:993;-;smtp.talktalk.net:587+;full;-
+TDS;tds.net;;mail.tds.net:993;mail.tds.net:995;mail.tds.net:587+;full;-
+Telekom;t-online.de magenta.de;t-online.de;secureimap.t-online.de:993;securepop.t-online.de:995;securesmtp.t-online.de:465;full;app
+Telenet;telenet.be;;imap.telenet.be:993;-;smtp.telenet.be:587+;full;-
+Telia;telia.com;;mailin.telia.com:993;-;mailout.telia.com:465;full;-
+TEOL;teol.net mtel.tel;;imap.teol.net:993;pop3.teol.net:995;smtp.teol.net:465;full;-
+Terra;terra.com.br;;imap.terra.com.br:993;pop.terra.com.br:995;smtp.terra.com.br:465;full;-
+The Messaging Company;iinet.net.au westnet.com.au internode.on.net tpg.com.au ozemail.com.au adam.com.au;;imap.themessagingco.com.au:993;pop.themessagingco.com.au:995;smtp.themessagingco.com.au:465;full;-
+TMail;bigpond.com bigpond.net.au telstra.com bigpond.net;;imap.telstra.com:993;pop.telstra.com:995;smtp.telstra.com:465;full;-
+UKR.NET;ukr.net;;imap.ukr.net:993;-;smtp.ukr.net:465;full;app
+UMich;umich.edu;;imap.gmail.com:993;-;smtp.gmail.com:465;full;-
+UOL;uol.com.br;;imap.uol.com.br:993;pop3.uol.com.br:995;smtps.uol.com.br:587+;local;-
+Verizon;verizon.net;;imap.aol.com:993;pop.aol.com:995;smtp.aol.com:465;full;app
+Vidéotron;videotron.ca;;imap.videotron.ca:993;pop.videotron.ca:995;smtp.videotron.ca:587+;full;-
+Virgilio;virgilio.it;;in.virgilio.it:993;in.virgilio.it:995;out.virgilio.it:465;full;-
+Virgin Media;virginmedia.com;;imap.virginmedia.com:993;pop3.virginmedia.com:995;smtp.virginmedia.com:465;full;-
+Virgin.net;virgin.net;;imap4.virgin.net:993;pop.virgin.net:995;smtp.virgin.net:465;full;-
+Vodafone;vodafonemail.de vodafone.de arcor.de kabelmail.de;vodafonemail.de;imap.vodafonemail.de:993;pop3.vodafonemail.de:995;smtp.vodafonemail.de:465;full;-
+Volný;volny.cz;;imap.volny.cz:993;pop3.volny.cz:995;smtp.volny.cz:465;full;-
+WEB.DE;web.de;web.de;imap.web.de:993;pop3.web.de:995;smtp.web.de:465;local;enable
+Webhuset;webhuset.no;;imap.webhuset.no:993;mail.webhuset.no:995;smtp.webhuset.no:465;full;-
+WebSupport;websupport.sk;;imap.websupport.sk:993;pop.websupport.sk:995;smtp.websupport.sk:465;full;-
+WildWest;secureserver.net;;imap.secureserver.net:993;pop.secureserver.net:995;smtpout.secureserver.net:465;full;-
+Windstream;windstream.net;;imap.windstream.net:993;pop.windstream.net:995;smtp.windstream.net:465;full;-
+Xtra Mail;xtra.co.nz;;imap.xtra.co.nz:993;pop3.xtra.co.nz:995;send.xtra.co.nz:465;full;-
+Yahoo;yahoo.com yahoo.ca yahoo.de yahoo.it yahoo.fr yahoo.es yahoo.se yahoo.co.in yahoo.co.uk yahoo.co.nz yahoo.com.au yahoo.com.ar yahoo.com.br yahoo.com.mx ymail.com myyahoo.com rocketmail.com cox.net yahoo.com.sg yahoo.com.ph yahoo.co.id yahoo.com.vn yahoo.com.hk yahoo.com.tw yahoo.gr yahoo.pl yahoo.ie yahoo.ro yahoo.no yahoo.dk yahoo.fi yahoo.nl yahoo.be yahoo.at yahoo.co.za yahoo.com.co yahoo.com.pe yahoo.cl yahoo.com.ve yahoo.in yahoo.co.th yahoo.com.my yahoo.com.tr yahoo.co.il yahoo.hu yahoo.cz yahoo.pt frontier.com frontiernet.net;yahoodns.net;imap.mail.yahoo.com:993;pop.mail.yahoo.com:995;smtp.mail.yahoo.com:465;full;app
+Yahoo! Japan;yahoo.co.jp;;imap.mail.yahoo.co.jp:993;-;smtp.mail.yahoo.co.jp:465;local;-
+Yandex;yandex.ru yandex.com yandex.net yandex.by yandex.kz yandex.ua ya.ru narod.ru;yandex.net yandex.ru;imap.yandex.com:993;pop.yandex.com:995;smtp.yandex.com:465;full;app
+yeah.net;yeah.net;;imap.yeah.net:993;-;smtp.yeah.net:465;full;app
+Yousee;mail.dk;;imap.mail.dk:993;pop3.mail.dk:995;asmtp.mail.dk:587+;full;-
+ZeelandNet;zeelandnet.nl;;mail.zeelandnet.nl:993;mail.zeelandnet.nl:995;mail.zeelandnet.nl:465;local;-
+Ziggo;hahah.nl ziggomail.com casema.nl zinders.nl ziggo.nl zeggis.nl zeggis.com razcall.nl razcall.com upcmail.nl chello.nl multiweb.nl home.nl quicknet.nl;;imap.ziggo.nl:993;pop.ziggo.nl:995;smtp.ziggo.nl:587+;full;-
+Zoho - Australia;zoho.com.au zohomail.com.au;;imap.zoho.com.au:993;pop.zoho.com.au:995;smtp.zoho.com.au:465;full;-
+Zoho - Canada;zohocloud.ca zohomailcloud.ca;;imap.zohocloud.ca:993;pop.zohocloud.ca:995;smtp.zohocloud.ca:465;full;-
+Zoho - Europe;zoho.eu zohomail.eu;zoho.eu;imap.zoho.eu:993;pop.zoho.eu:995;smtp.zoho.eu:465;full;-
+Zoho - India;zoho.in zohomail.in;;imap.zoho.in:993;pop.zoho.in:995;smtp.zoho.in:465;full;-
+Zoho - Japan;zoho.jp zohomail.jp;;imap.zoho.jp:993;pop.zoho.jp:995;smtp.zoho.jp:465;full;-
+Zoho - US;zoho.com zohomail.com;zoho.com;imap.zoho.com:993;pop.zoho.com:995;smtp.zoho.com:465;full;-
+Český hosting;thinline.cz;;mail.cesky-hosting.cz:993;mail.cesky-hosting.cz:995;smtp.cesky-hosting.cz:465;full;-

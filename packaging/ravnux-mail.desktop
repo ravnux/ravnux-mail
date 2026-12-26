@@ -1,0 +1,21 @@
+[Desktop Entry]
+Type=Application
+Name=RAVNUX Mail
+GenericName=Mail client
+GenericName[de]=E-Mail-Programm
+GenericName[fr]=Messagerie
+GenericName[es]=Cliente de correo
+GenericName[it]=Client di posta
+GenericName[pt]=Cliente de correio
+GenericName[nl]=Mailprogramma
+GenericName[pl]=Program pocztowy
+GenericName[tr]=E-posta programı
+GenericName[ru]=Почтовый клиент
+Comment=Read your mail safely
+Comment[de]=Mails sicher lesen
+Exec=ravnux-mail
+Icon=ravnux-mail
+StartupWMClass=ravnux-mail
+Categories=Network;Email;
+Keywords=mail;email;imap;phishing;privacy;
+Terminal=false
