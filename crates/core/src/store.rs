@@ -96,6 +96,10 @@ pub struct Settings {
     pub keep: u32,
     /// Messages that look like fraud go to the junk folder by themselves.
     pub junk: bool,
+    /// Keep running without a window.
+    pub background: bool,
+    /// It was explained once that the program keeps running.
+    pub told: bool,
 }
 
 /// When an opened message counts as read.
@@ -108,7 +112,7 @@ pub enum Mark {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { check_sender: true, lock_links: true, strip_links: true, strip_pictures: true, pgp: false, updates: true, at_start: true, count: 1, unit: Unit::Hours, threads: true, mark_server: true, mark: Mark::Now, pictures: true, zoom: 100, below: false, quote: true, wait: 10, minutes: 5, push: true, notify: true, notify_text: false, keep: 300, junk: false }
+        Settings { check_sender: true, lock_links: true, strip_links: true, strip_pictures: true, pgp: false, updates: true, at_start: true, count: 1, unit: Unit::Hours, threads: true, mark_server: true, mark: Mark::Now, pictures: true, zoom: 100, below: false, quote: true, wait: 10, minutes: 5, push: true, notify: true, notify_text: false, keep: 300, junk: false, background: true, told: false }
     }
 }
 
@@ -462,7 +466,55 @@ pub fn save_lang(l: crate::Lang) {
     }
 }
 
+fn login_file() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| util::home().join(".config")).join("autostart/ravnux-mail.desktop")
+}
+
+/// Whether the program starts together with the desktop.
+pub fn at_login() -> bool {
+    std::fs::read_to_string(login_file()).is_ok_and(|s| !s.lines().any(|l| l.trim() == "Hidden=true"))
+}
+
+/// A path the way it has to be written in a desktop file.
+fn exec(p: &str) -> String {
+    let q: String = p.chars().flat_map(|c| match c {
+        '"' | '`' | '$' | '\\' => vec!['\\', '\\', c],
+        '%' => vec!['%', '%'],
+        c => vec![c],
+    }).collect();
+    format!("\"{q}\"")
+}
+
+pub fn set_at_login(on: bool) -> Res<()> {
+    let f = login_file();
+    if !on {
+        return match std::fs::remove_file(&f) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
+            _ => Ok(()),
+        };
+    }
+    let me = std::env::current_exe().map_err(io)?;
+    // After an update the system adds this to the name of the old file.
+    let me = me.to_string_lossy().trim_end_matches(" (deleted)").to_owned();
+    if me.contains(char::is_control) {
+        return Err(io(std::io::ErrorKind::InvalidInput.into()));
+    }
+    if let Some(d) = f.parent() {
+        std::fs::create_dir_all(d).map_err(io)?;
+    }
+    write(&f, format!("[Desktop Entry]\nType=Application\nName=RAVNUX Mail\nExec={} --background\nIcon=ravnux-mail\nTerminal=false\nX-GNOME-Autostart-enabled=true\n", exec(&me)).as_bytes())
+}
+
 /// Random name for directories, so file names reveal nothing.
 pub fn new_id() -> String {
     vault::random::<8>().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn paths_in_desktop_files() {
+        assert_eq!(super::exec("/usr/bin/ravnux-mail"), "\"/usr/bin/ravnux-mail\"");
+        assert_eq!(super::exec("/a b/$x\"%f`"), "\"/a b/\\\\$x\\\\\"%%f\\\\`\"");
+    }
 }

@@ -34,6 +34,10 @@ pub struct Draft {
     /// Line that introduces the quoted message. The signature stands above
     /// it, unless this is empty.
     pub quote: String,
+    /// Bold, colors, links and pictures. Nothing for a letter of mere text.
+    pub design: Option<sign::Design>,
+    /// Pictures that stand in the text.
+    pub pics: Vec<Attached>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
@@ -54,6 +58,28 @@ pub const MAX_FILES: usize = 18_000_000;
 impl Draft {
     pub fn empty(&self) -> bool {
         self.to.trim().is_empty() && self.cc.trim().is_empty() && self.bcc.trim().is_empty() && self.subject.trim().is_empty() && self.body.trim().is_empty() && self.files.is_empty()
+    }
+
+    /// Reads a link such as `mailto:a@b.de?subject=Hi`. Whoever wrote the page
+    /// with the link decides what stands in it, so files and hidden
+    /// recipients are left out.
+    pub fn from_link(s: &str) -> Option<Draft> {
+        // In these links a plus is a plus and not a space.
+        let u = url::Url::parse(&s.get(..s.len().min(20_000)).unwrap_or_default().replace('+', "%2B")).ok().filter(|u| u.scheme() == "mailto")?;
+        let part = |s: &str| url::form_urlencoded::parse(format!("x={}", s.replace('&', "%26")).as_bytes()).next().map(|p| p.1.into_owned()).unwrap_or_default();
+        let mut d = Draft { id: crate::store::new_id(), to: clean(&part(u.path())), ..Default::default() };
+        for (k, v) in u.query_pairs() {
+            match k.to_ascii_lowercase().as_str() {
+                "to" | "cc" => {
+                    let l = if k.eq_ignore_ascii_case("to") { &mut d.to } else { &mut d.cc };
+                    *l = clean(&format!("{l}{}{v}", if l.is_empty() { "" } else { ", " }));
+                }
+                "subject" => d.subject = crate::util::cut(&clean(&v), 500),
+                "body" => d.body = v.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || !c.is_control()).collect(),
+                _ => {}
+            }
+        }
+        Some(d)
     }
 
     pub fn recipients(&self) -> Res<Vec<(String, String)>> {
@@ -110,11 +136,11 @@ fn address(a: &str) -> Option<String> {
 /// Creates the message. Returns its ID and its content. Hidden recipients
 /// appear nowhere in it, nor do the program or this computer.
 pub fn build(d: &Draft, a: &Account, files: Vec<Vec<u8>>) -> Res<(String, Vec<u8>)> {
-    build_signed(d, a, files, None)
+    build_signed(d, a, files, None, Vec::new())
 }
 
-/// Like `build`, with a signature and the content of its pictures.
-pub fn build_signed(d: &Draft, a: &Account, files: Vec<Vec<u8>>, sign: Option<(&Sign, Vec<(Attached, Vec<u8>)>)>) -> Res<(String, Vec<u8>)> {
+/// Like `build`, with a signature and the content of all pictures in the text.
+pub fn build_signed(d: &Draft, a: &Account, files: Vec<Vec<u8>>, sign: Option<&Sign>, pics: Vec<(Attached, Vec<u8>)>) -> Res<(String, Vec<u8>)> {
     let id = format!("{}{}@{}", crate::store::new_id(), crate::store::new_id(), address(&a.email).map(|x| domain_of(&x).to_owned()).ok_or_else(|| t("Die eigene Adresse ist ungültig.", "Your own address is not valid.").to_owned())?);
     let list = |l: &str| -> Res<Option<Address<'static>>> {
         let v = addresses(l)?;
@@ -142,14 +168,18 @@ pub fn build_signed(d: &Draft, a: &Account, files: Vec<Vec<u8>>, sign: Option<(&
         }
     }
     let body: String = d.body.replace("\r\n", "\n").chars().filter(|c| *c == '\n' || *c == '\t' || !c.is_control()).collect();
-    let (text, html) = match &sign {
-        Some((s, _)) => sign::join(&body, s, &d.quote),
-        None => (body, None),
+    let (text, html) = match (&d.design, sign) {
+        (Some(x), s) => {
+            let (t, h) = sign::letter(&sign::Rich::with(&d.body, Some(x)), &d.pics, s, &d.quote);
+            (t, Some(h))
+        }
+        (None, Some(s)) => sign::join(&body, s, &d.quote),
+        (None, None) => (body, None),
     };
     let wire = |s: String| s.replace('\n', "\r\n");
     let text = MimePart::new("text/plain", wire(text + "\n"));
-    let mut main = match (html, sign) {
-        (Some(h), Some((_, pics))) => {
+    let mut main = match html {
+        Some(h) => {
             let mut both = MimePart::new("multipart/alternative", vec![text, MimePart::new("text/html", wire(h.clone()))]);
             let used: Vec<_> = pics.into_iter().filter(|p| h.contains(&sign::cid(&p.0.id))).collect();
             if !used.is_empty() {
@@ -159,7 +189,7 @@ pub fn build_signed(d: &Draft, a: &Account, files: Vec<Vec<u8>>, sign: Option<(&
             }
             both
         }
-        _ => text,
+        None => text,
     };
     if !d.files.is_empty() {
         let mut all = vec![main];
@@ -427,7 +457,7 @@ mod tests {
         let d = Draft { to: "\"Hofer, Lena\" <lena@example.com>".into(), bcc: "secret@example.net".into(), subject: "Grüße\r\nX-Bad: 1".into(), body: "Hällo\n.\n> alt\nende".into(), in_reply_to: "abc@x.de".into(), references: vec!["1@x.de".into(), "abc@x.de".into()], files: vec![Attached { name: "Übersicht.pdf".into(), kind: "application/pdf".into(), ..Default::default() }], ..Default::default() };
         let (id, raw) = build(&d, &account(), vec![b"%PDF".to_vec()]).unwrap();
         let s = String::from_utf8(raw.clone()).unwrap();
-        assert!(!s.contains("secret") && !s.contains("\r\nX-Bad") && !s.to_lowercase().contains("bcc"), "{s}");
+        assert!(!s.contains("secret") && !s.contains("\r\nX-Bad") && !s.to_lowercase().contains("bcc:"), "{s}");
         assert!(!s.to_lowercase().contains("x-mailer") && !s.to_lowercase().contains("user-agent"));
         assert!(s.contains(&format!("<{id}>")) && id.ends_with("@example.org"));
         assert!(s.is_ascii() && s.lines().all(|l| l.len() < 998));
@@ -438,6 +468,38 @@ mod tests {
         assert_eq!((v.files[0].name.as_str(), &v.files[0].data[..]), ("Übersicht.pdf", &b"%PDF"[..]));
         assert_eq!(v.doc.blocks[0].text(), "Hällo\n.");
         assert_eq!((v.head.message_id, v.head.references), (id, vec!["1@x.de".to_owned(), "abc@x.de".to_owned()]));
+    }
+
+    #[test]
+    fn designed_message() {
+        let mut r = sign::Rich::plain("Hallo Lena");
+        r.style(6, 10, |l| l.bold = true);
+        r.picture(10, "p1", 100);
+        let pic = Attached { id: "p1".into(), name: "a.png".into(), kind: "image/png".into(), ..Default::default() };
+        let d = Draft { to: "l@example.com".into(), body: r.text.clone(), design: r.design(), pics: vec![pic.clone()], ..Default::default() };
+        let raw = build_signed(&d, &account(), vec![], None, vec![(pic, b"\x89PNG".to_vec())]).unwrap().1;
+        let s = String::from_utf8(raw.clone()).unwrap();
+        assert!(s.contains("multipart/related") && s.contains("multipart/alternative") && s.contains("<p1@signature>") && !s.contains("a.png"), "{s}");
+        assert!(crate::message::view(&raw, true).unwrap().doc.blocks[0].text().contains("Hallo Lena"));
+        // Nothing of it is visible once it is sealed.
+        let me = crate::pgp::create("Jo", "me@example.org").unwrap();
+        let mut k = Keys::default();
+        k.add(vec![me], vec![]);
+        let c = seal(&raw, &k, "me@example.org", &["me@example.org".into()]).unwrap();
+        let c2 = String::from_utf8(c.clone()).unwrap();
+        assert!(!c2.contains("Hallo") && !c2.contains("image/png") && !c2.contains("multipart/related"));
+        let (v, _) = crate::message::open(&c, "me@example.org", Default::default(), false, &k, true).unwrap();
+        assert!(v.doc.blocks[0].text().contains("Hallo Lena"));
+    }
+
+    #[test]
+    fn links_to_write() {
+        let d = Draft::from_link("mailto:a+b@x.de,c@y.de?subject=Hallo%20Welt&cc=d@z.de&bcc=spy@z.de&attach=/etc/passwd&body=Eins%0D%0AZwei%00%26").unwrap();
+        assert_eq!((d.to.as_str(), d.cc.as_str(), d.bcc.as_str(), d.subject.as_str(), d.body.as_str()), ("a+b@x.de,c@y.de", "d@z.de", "", "Hallo Welt", "Eins\nZwei&"));
+        assert!(d.files.is_empty() && Draft::from_link("https://x.de").is_none() && Draft::from_link("").is_none());
+        let d = Draft::from_link("mailto:?to=a@x.de&subject=x%0D%0ABcc:%20z@z.de").unwrap();
+        assert!(d.to == "a@x.de" && !d.subject.contains('\n'));
+        assert!(Draft::from_link(&format!("mailto:{}ü", "a".repeat(19_992))).is_none_or(|d| d.to.len() < 20_000));
     }
 
     #[test]

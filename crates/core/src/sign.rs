@@ -28,7 +28,8 @@ pub struct Sign {
     pub files: Vec<Attached>,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[serde(default)]
 pub struct Look {
     pub bold: bool,
     pub italic: bool,
@@ -42,7 +43,8 @@ pub struct Look {
     pub pic: u16,
 }
 
-#[derive(Clone, Copy, PartialEq, Debug, Default)]
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Debug, Default)]
+#[serde(default)]
 pub struct Para {
     /// 0 left, 1 middle, 2 right.
     pub align: u8,
@@ -68,6 +70,33 @@ impl Default for Rich {
     fn default() -> Self {
         Rich { text: String::new(), look: Vec::new(), para: vec![Para::default()], links: Vec::new(), pics: Vec::new(), next: None }
     }
+}
+
+/// The look of a letter as it is stored beside its text: how many characters
+/// or lines in a row look the same.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct Design {
+    pub look: Vec<(u32, Look)>,
+    pub para: Vec<(u32, Para)>,
+    pub links: Vec<String>,
+    pub pics: Vec<(String, u32)>,
+}
+
+fn runs<T: Copy + PartialEq>(l: &[T]) -> Vec<(u32, T)> {
+    let mut out: Vec<(u32, T)> = Vec::new();
+    for x in l {
+        match out.last_mut() {
+            Some(o) if o.1 == *x => o.0 += 1,
+            _ => out.push((1, *x)),
+        }
+    }
+    out
+}
+
+/// Spreads runs to exactly `n` values, whatever a file may say.
+fn spread<T: Copy + Default>(l: &[(u32, T)], n: usize) -> Vec<T> {
+    l.iter().flat_map(|(k, x)| std::iter::repeat_n(*x, *k as usize)).chain(std::iter::repeat(T::default())).take(n).collect()
 }
 
 pub const SIZES: [u32; 4] = [15, 12, 19, 26];
@@ -111,6 +140,101 @@ impl Rich {
         let mut r = Rich::default();
         r.sync(text);
         r
+    }
+
+    /// Nothing for a letter without any design.
+    pub fn design(&self) -> Option<Design> {
+        (!self.is_plain()).then(|| Design { look: runs(&self.look), para: runs(&self.para), links: self.links.clone(), pics: self.pics.clone() })
+    }
+
+    pub fn with(text: &str, d: Option<&Design>) -> Rich {
+        let mut r = Rich::plain(text);
+        if let Some(d) = d {
+            r.look = spread(&d.look, r.look.len());
+            r.para = spread(&d.para, r.para.len());
+            (r.links, r.pics) = (d.links.clone(), d.pics.clone());
+        }
+        r
+    }
+
+    /// Without characters that have no place in a message.
+    fn calm(&self) -> Rich {
+        let keep = |c: &char| matches!(c, '\n' | '\t') || !c.is_control();
+        let mut r = self.clone();
+        r.text.retain(|c| keep(&c));
+        r.look = self.text.chars().zip(&self.look).filter(|x| keep(&x.0)).map(|x| *x.1).collect();
+        r
+    }
+
+    /// Some lines of it, without the first `cut` characters of each.
+    fn part(&self, from: usize, to: usize, cut: impl Fn(&str) -> usize) -> Rich {
+        let mut r = Rich { para: Vec::new(), links: self.links.clone(), pics: self.pics.clone(), ..Default::default() };
+        let mut i = 0;
+        for (n, l) in self.text.split('\n').enumerate() {
+            let len = l.chars().count();
+            if (from..to).contains(&n) {
+                if n > from {
+                    r.text.push('\n');
+                    r.look.push(Look::default());
+                }
+                let k = cut(l).min(len);
+                r.text.extend(l.chars().skip(k));
+                r.look.extend_from_slice(&self.look[i + k..i + len]);
+                r.para.push(self.para.get(n).copied().unwrap_or_default());
+            }
+            i += len + 1;
+        }
+        if r.para.is_empty() {
+            r.para.push(Para::default());
+        }
+        r
+    }
+
+    /// Addresses in the text become links.
+    fn find_links(&mut self) {
+        let mut found = Vec::new();
+        let mut i = 0;
+        for l in self.text.split('\n') {
+            let mut at = 0;
+            while let Some(w) = l[at..].split(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '"')).next() {
+                let next = at + w.len() + l[at + w.len()..].chars().next().map_or(1, char::len_utf8);
+                if let Some(b) = web(w).or_else(|| w.find("www.").filter(|b| !w[..*b].ends_with(char::is_alphanumeric))) {
+                    let u = w[b..].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '\'']);
+                    found.extend(guess(u).map(|x| (i + l[..at + b].chars().count(), u.chars().count(), x)));
+                }
+                if next > l.len() {
+                    break;
+                }
+                at = next;
+            }
+            i += l.chars().count() + 1;
+        }
+        for (a, n, u) in found {
+            if self.links.len() < 1_000 && self.look[a..a + n].iter().all(|l| l.link == 0) {
+                self.links.push(u);
+                let n2 = self.links.len() as u16;
+                self.look[a..a + n].iter_mut().for_each(|l| l.link = n2);
+            }
+        }
+    }
+
+    /// HTML in which quoted lines are set off.
+    fn flow(&self, depth: u8) -> String {
+        let quoted: Vec<bool> = self.text.split('\n').map(|l| depth < 20 && l.starts_with('>')).collect();
+        let (mut out, mut a) = (String::new(), 0);
+        while a < quoted.len() {
+            let b = a + quoted[a..].iter().take_while(|q| **q == quoted[a]).count();
+            if quoted[a] {
+                let inner = self.part(a, b, |l| if l.starts_with("> ") { 2 } else { 1 });
+                out += &format!("<blockquote style=\"margin:0 0 0 6px;padding:0 0 0 10px;border-left:2px solid #999999\">{}</blockquote>\n", inner.flow(depth + 1));
+            } else {
+                let mut p = self.part(a, b, |_| 0);
+                p.find_links();
+                out += &p.html();
+            }
+            a = b;
+        }
+        out
     }
 
     /// Takes over a changed text. New characters look like their neighbours.
@@ -737,6 +861,34 @@ pub fn join(body: &str, s: &Sign, quote: &str) -> (String, Option<String>) {
     (text, Some(h))
 }
 
+/// Text and HTML of a designed letter. The signature stands above the line
+/// that introduces the quoted message.
+pub fn letter(r: &Rich, pics: &[Attached], s: Option<&Sign>, quote: &str) -> (String, String) {
+    let r = r.calm();
+    let lines: Vec<&str> = r.text.split('\n').collect();
+    let at = (!quote.is_empty()).then(|| lines.iter().rposition(|l| l.starts_with(quote))).flatten().unwrap_or(lines.len());
+    let end = lines[..at].iter().rposition(|l| !l.trim().is_empty()).map_or(0, |i| i + 1);
+    let (own, old) = (r.part(0, end, |_| 0), r.part(at, lines.len(), |_| 0));
+    let known = |id: &str| pics.iter().chain(s.iter().flat_map(|s| &s.pics)).find(|p| p.id == id.split('@').next().unwrap_or_default()).map(|p| cid(&p.id));
+    let mut text = own.words();
+    let mut h = String::from("<!DOCTYPE html>\n<html><body style=\"font-family:sans-serif;font-size:15px\">\n");
+    h += &clean(&own.flow(0), &known).0;
+    if let Some(s) = s {
+        let words = read(&s.html).0.words();
+        if !words.is_empty() {
+            text += &format!("\n\n-- \n{words}");
+        }
+        h += &format!("<div><br></div>\n<div>\n{}\n</div>\n", clean(&s.html, &known).0);
+    }
+    if at < lines.len() {
+        text += &format!("\n\n{}", old.words());
+        h += "<div><br></div>\n";
+        h += &clean(&old.flow(0), &known).0;
+    }
+    h += "</body></html>\n";
+    (text, h)
+}
+
 /// Name of a picture inside a message.
 pub fn cid(id: &str) -> String {
     format!("{id}@signature")
@@ -808,6 +960,35 @@ mod tests {
         assert!(h.find("<b>Alexa</b>").unwrap() < h.find("Am Mo").unwrap() && h.contains("alt &lt;x&gt;") && h.matches("<blockquote").count() == 2);
         // Without any design there is only text.
         assert_eq!(join("Hi", &Sign { html: Rich::plain("Alexa\nBerlin").html(), ..Default::default() }, ""), ("Hi\n\n-- \nAlexa\nBerlin".into(), None));
+    }
+
+    #[test]
+    fn a_designed_letter() {
+        let mut r = Rich::plain("Hallo Lena,\nschau auf www.a.de vorbei\n\n\nAm Mo schrieb X:\n> alt <x>\n>> älter\nJa!");
+        r.style(6, 10, |l| l.bold = true);
+        r.style(51, 53, |l| l.color = Some([255, 0, 0]));
+        let d = r.design().unwrap();
+        let d: Design = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        assert_eq!(Rich::with(&r.text, Some(&d)), r);
+        assert!(Rich::plain("a\nb").design().is_none());
+        // A damaged design never breaks the numbers.
+        let odd = Rich::with("ab\nc", Some(&Design { look: vec![(u32::MAX, Look { bold: true, link: 9, pic: 9, ..Default::default() })], para: vec![], ..Default::default() }));
+        assert_eq!((odd.look.len(), odd.para.len()), (4, 2));
+        let i = r.picture(11, "pic1", 200);
+        assert_eq!(i, 14);
+        let pics = [Attached { id: "pic1".into(), ..Default::default() }];
+        let s = Sign { html: "<i>Alexa</i>".into(), ..Default::default() };
+        let (t, h) = letter(&r, &pics, Some(&s), "Am Mo schrieb X:");
+        assert!(t.starts_with("Hallo Lena,\n") && t.contains("vorbei\n\n-- \nAlexa\n\nAm Mo schrieb X:\n> alt <x>\n>> älter\nJa!") && !t.contains(PIC), "{t}");
+        assert!(h.contains("<b>Lena</b>") && h.contains("<a href=\"https://www.a.de/\">www.a.de</a>") && h.contains("cid:pic1@signature") && h.matches("<blockquote").count() == 2 && h.contains("alt &lt;x&gt;"), "{h}");
+        assert!(h.find("<i>Alexa</i>").unwrap() < h.find("Am Mo").unwrap());
+        // A picture that does not belong to the letter is left out.
+        assert!(!letter(&r, &[], None, "").1.contains("<img"));
+        let (t, h) = letter(&odd, &[], None, "");
+        assert!(t == "ab\nc" && !h.contains("<a "));
+        letter(&Rich::plain("\u{1}\n\0"), &[], None, "x");
+        let h = letter(&Rich::plain("(http://ä.de/ü) üwww.x.de  www.b.de, https:// www."), &[], None, "").1;
+        assert!(h.matches("<a ").count() == 2 && h.contains(">http://ä.de/ü</a>)") && h.contains(">www.b.de</a>,"), "{h}");
     }
 
     #[test]

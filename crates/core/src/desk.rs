@@ -22,6 +22,10 @@ pub enum Job {
     Discard(String),
     /// Files for a signature. `true` for pictures that stand in the text.
     SignFiles(Vec<PathBuf>, bool),
+    /// Pictures that stand in the text of a letter.
+    LetterPics(String, Vec<PathBuf>),
+    /// Makes stored pictures ready to be shown.
+    ShowPics(Vec<String>),
     /// Files of signatures that are no longer needed.
     DropFiles(Vec<String>),
     /// Saves all messages of an account as files.
@@ -33,6 +37,8 @@ pub enum Job {
     TakeBack(String),
     /// Sends everything that is waiting at once.
     Flush,
+    /// Answers as soon as everything before it is done.
+    Settled(Tx<()>),
     Done(String, Result<Option<String>, smtp::Fail>),
     /// New key pair: name and address.
     NewKey(String, String),
@@ -139,6 +145,12 @@ impl Desk {
                     match s.drafts.iter_mut().find(|x| x.id == d.id) {
                         Some(x) => {
                             d.files = std::mem::take(&mut x.files);
+                            // One that has just arrived may be unknown to the window.
+                            for p in std::mem::take(&mut x.pics) {
+                                if !d.pics.iter().any(|q| q.id == p.id) {
+                                    d.pics.push(p);
+                                }
+                            }
                             *x = d;
                         }
                         None => s.drafts.push(d),
@@ -177,8 +189,42 @@ impl Desk {
             Job::Discard(id) => self.remove(store, &id),
             Job::SignFiles(paths, pic) => {
                 for p in paths {
-                    if let Err(e) = self.sign_file(store, &p, pic) {
-                        self.put(|s| s.hint = Some(e));
+                    match self.sign_file(store, &p, pic, 1_000) {
+                        Ok(f) => self.put(|s| s.loaded.push((pic, f))),
+                        Err(e) => self.put(|s| s.hint = Some(e)),
+                    }
+                }
+            }
+            Job::LetterPics(id, paths) => {
+                for p in paths {
+                    let r = self.sign_file(store, &p, true, 1_600).and_then(|f| {
+                        if self.used(&id) + f.size > compose::MAX_FILES {
+                            store.drop_file(&f.id);
+                            return Err(format!("{}: {} {}", f.name, t("Zusammen sind höchstens möglich:", "Together at most:"), util::size(compose::MAX_FILES)));
+                        }
+                        Ok(f)
+                    });
+                    match r {
+                        Ok(f) => {
+                            let mut s = lock(&self.s);
+                            match s.drafts.iter_mut().find(|d| d.id == id) {
+                                Some(d) => {
+                                    d.pics.push(f.clone());
+                                    s.placed.push((id.clone(), f));
+                                }
+                                // The letter was thrown away in the meantime.
+                                None => store.drop_file(&f.id),
+                            }
+                        }
+                        Err(e) => self.put(|s| s.hint = Some(e)),
+                    }
+                }
+                self.save(store);
+            }
+            Job::ShowPics(l) => {
+                for f in l {
+                    if !lock(&self.s).pics.contains_key(&f) {
+                        self.show_pic(store, &f);
                     }
                 }
             }
@@ -217,6 +263,7 @@ impl Desk {
                 }
             }),
             Job::TakeBack(id) => self.put(|s| s.outbox.retain(|o| o.0 != id || o.1 == State::Sending)),
+            Job::Settled(t) => drop(t),
             Job::Flush => self.put(|s| {
                 for o in &mut s.outbox {
                     if matches!(o.1, State::Waiting(_)) {
@@ -327,7 +374,7 @@ impl Desk {
         }
     }
 
-    fn sign_file(&self, store: &Store, p: &std::path::Path, pic: bool) -> Res<()> {
+    fn sign_file(&self, store: &Store, p: &std::path::Path, pic: bool, side: u32) -> Res<Attached> {
         let name = util::file_name(&p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
         let mut data = small(p, if pic { 25_000_000 } else { 3_000_000 })?;
         let mut kind = compose::kind_of(&name).to_owned();
@@ -340,7 +387,7 @@ impl Desk {
             if small {
                 data = clean.unwrap_or(data);
             } else {
-                let (d, k) = crate::picture::shrink(&data, 1_000).ok_or_else(not)?;
+                let (d, k) = crate::picture::shrink(&data, side).ok_or_else(not)?;
                 (data, kind) = (d, k.to_owned());
             }
         } else if let Some(d) = compose::without_traces(&data) {
@@ -351,15 +398,18 @@ impl Desk {
         if pic {
             self.show_pic(store, &f.id);
         }
-        self.put(|s| s.loaded.push((pic, f)));
-        Ok(())
+        Ok(f)
+    }
+
+    /// Size of everything that goes along with a letter.
+    fn used(&self, id: &str) -> usize {
+        lock(&self.s).drafts.iter().find(|d| d.id == id).map_or(0, |d| d.files.iter().chain(&d.pics).map(|f| f.size).sum())
     }
 
     fn attach(&self, store: &Store, id: &str, files: Vec<(String, Vec<u8>)>) {
         let strip = lock(&self.s).settings.strip_pictures;
         for (name, data) in files {
-            let used: usize = lock(&self.s).drafts.iter().find(|d| d.id == id).map(|d| d.files.iter().map(|f| f.size).sum()).unwrap_or(0);
-            if used + data.len() > compose::MAX_FILES {
+            if self.used(id) + data.len() > compose::MAX_FILES {
                 self.put(|s| s.hint = Some(format!("{name}: {} {}", t("Zusammen sind höchstens möglich:", "Together at most:"), util::size(compose::MAX_FILES))));
                 continue;
             }
@@ -383,15 +433,19 @@ impl Desk {
         let mut gone = Vec::new();
         lock(&self.s).drafts.retain(|d| {
             if d.id == id {
-                gone.extend(d.files.iter().map(|f| f.id.clone()));
+                gone.extend(d.files.iter().chain(&d.pics).map(|f| f.id.clone()));
             }
             d.id != id
         });
         self.save(store);
         for f in gone {
             store.drop_file(&f);
+            lock(&self.s).pics.remove(&f);
         }
-        self.put(|s| s.outbox.retain(|o| o.0 != id));
+        self.put(|s| {
+            s.outbox.retain(|o| o.0 != id);
+            s.placed.retain(|p| p.0 != id);
+        });
     }
 
     /// Hands over all messages whose waiting time is over.
@@ -568,8 +622,13 @@ fn post(store: &Store, d: &Draft, a: &Account, sent: Option<String>, keys: Optio
     }
     let d = &d;
     let files = d.files.iter().map(|f| store.file(&f.id).ok_or_else(|| format!("{}: {}", f.name, t("Der Anhang fehlt.", "The attachment is missing.")))).collect::<Res<Vec<_>>>()?;
-    let pics = |s: &crate::sign::Sign| s.pics.iter().filter_map(|p| Some((p.clone(), store.file(&p.id)?))).collect();
-    let (id, mut raw) = compose::build_signed(d, a, files, sign.map(|s| (s, pics(s))))?;
+    // A picture that is missing must not vanish silently from the letter.
+    let mut pics = Vec::new();
+    for p in d.pics.iter().filter(|p| d.body.contains(crate::sign::PIC) && d.design.as_ref().is_some_and(|x| x.pics.iter().any(|q| q.0 == p.id))) {
+        pics.push((p.clone(), store.file(&p.id).ok_or_else(|| format!("{}: {}", p.name, t("Der Anhang fehlt.", "The attachment is missing.")))?));
+    }
+    pics.extend(sign.iter().flat_map(|s| &s.pics).filter_map(|p| Some((p.clone(), store.file(&p.id)?))));
+    let (id, mut raw) = compose::build_signed(d, a, files, sign, pics)?;
     if d.encrypt == Some(true) {
         // Whatever goes wrong here stops the message. It never goes out open.
         let k = keys.ok_or_else(|| t("Die Mail sollte verschlüsselt werden, aber OpenPGP ist ausgeschaltet.", "The message was meant to be encrypted, but OpenPGP is switched off.").to_owned())?;

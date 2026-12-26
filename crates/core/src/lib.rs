@@ -20,7 +20,7 @@ pub mod smtp;
 pub mod store;
 pub mod update;
 pub mod moves;
-mod notify;
+pub mod notify;
 pub mod preview;
 pub mod scan;
 pub mod sign;

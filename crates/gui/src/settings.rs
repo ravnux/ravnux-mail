@@ -35,6 +35,8 @@ pub struct Prefs {
     /// The account as it is being edited.
     edit: Option<Account>,
     pass: String,
+    /// Whether the program starts with the desktop, once it was looked up.
+    login: Option<bool>,
 }
 
 /// One setting: name and explanation on the left, the control on the right.
@@ -138,7 +140,7 @@ fn content(app: &mut App, ui: &mut Ui, s: &Snap) {
         Tab::Rules => crate::book::rules(app, ui, s),
         Tab::Spam => crate::book::spam(app, ui, &mut n),
         Tab::Contacts => crate::book::contacts(app, ui),
-        Tab::Checking => checking(ui, &mut n),
+        Tab::Checking => checking(app, ui, &mut n),
         Tab::Export => crate::book::export(app, ui, s),
         Tab::Import => crate::book::import(app, ui, s),
         Tab::Looks => looks(app, ui, &mut n),
@@ -236,7 +238,18 @@ fn writing(ui: &mut Ui, n: &mut Settings) {
     flip(ui, t("Bilder beim Senden säubern", "Clean pictures when sending"), t("Ort, Gerät und Zeit der Aufnahme werden entfernt", "Place, device and time of the picture are removed"), &mut n.strip_pictures);
 }
 
-fn checking(ui: &mut Ui, n: &mut Settings) {
+fn checking(app: &mut App, ui: &mut Ui, n: &mut Settings) {
+    flip(ui, t("Im Hintergrund weiterlaufen", "Keep running in the background"), t("Neue Mails werden auch gemeldet, wenn das Fenster zu ist. Ein Symbol in der Leiste holt es zurück.", "New mail is reported even when the window is closed. A symbol in the panel brings it back."), &mut n.background);
+    let mut login = *app.prefs.login.get_or_insert_with(store::at_login);
+    let name = t("Mit dem Computer starten", "Start with the computer");
+    if set(ui, name, t("Startet nach der Anmeldung leise im Hintergrund", "Starts quietly in the background after you sign in"), |ui| switch(ui, name, &mut login)) {
+        match store::set_at_login(login) {
+            // Without the first switch this one would only open the window.
+            Ok(()) => n.background |= login,
+            Err(e) => app.say(ui, e),
+        }
+        app.prefs.login = None;
+    }
     flip(ui, t("Neue Mails sofort zeigen", "Show new mail at once"), t("Hält eine ruhige Verbindung zum Server offen, wenn er das kann", "Keeps a quiet connection to the server open if it can do that"), &mut n.push);
     let name = t("Außerdem nachsehen alle", "Also look every");
     set(ui, name, "", |ui| segments(ui, name, &[(2, "2 min"), (5, "5 min"), (15, "15 min"), (30, "30 min"), (60, "60 min")], &mut n.minutes));
@@ -246,6 +259,10 @@ fn checking(ui: &mut Ui, n: &mut Settings) {
     }
     let name = t("Mails pro Ordner auf diesem Rechner", "Messages per folder on this computer");
     set(ui, name, t("Diese Mails kannst du ohne Internet lesen und durchsuchen", "You can read and search these without internet"), |ui| segments(ui, name, &[(300, "300"), (1000, "1000"), (3000, "3000")], &mut n.keep));
+    ui.add_space(14.0);
+    if plain(ui, icons::CLOSE, t("RAVNUX Mail beenden", "Quit RAVNUX Mail")).on_hover_text(t("Strg Q", "Ctrl Q")).clicked() {
+        app.quit(ui.ctx());
+    }
 }
 
 fn looks(app: &mut App, ui: &mut Ui, n: &mut Settings) {
@@ -285,6 +302,8 @@ fn shortcuts(ui: &mut Ui) {
         (t("Strg Z", "Ctrl Z"), t("Rückgängig", "Undo")),
         (t("Strg A", "Ctrl A"), t("Alle auswählen", "Choose all")),
         ("F5", t("Mails abrufen", "Check mail")),
+        (t("Strg B  I  U", "Ctrl B  I  U"), t("Fett, kursiv, unterstrichen", "Bold, italic, underlined")),
+        (t("Strg Q", "Ctrl Q"), t("Beenden", "Quit")),
     ] {
         ui.horizontal(|ui| {
             let g = ui.painter().layout_no_wrap(k.to_owned(), medium(14.0), TEXT);

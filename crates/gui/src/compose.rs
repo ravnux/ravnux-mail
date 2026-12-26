@@ -1,6 +1,7 @@
 //! Writing messages: the letter itself, the check beside it, the drafts and
 //! the bar with which a message can be taken back.
 
+use crate::editor::Pen;
 use crate::icons;
 use crate::theme::*;
 use crate::widgets::*;
@@ -8,9 +9,10 @@ use crate::{App, Page, Snap};
 use eframe::egui::{self, vec2, Label, RichText, Ui};
 use ravnux_mail_core::compose::{self, Draft};
 use ravnux_mail_core::desk::{Job, State};
-use ravnux_mail_core::engine::Key;
+use ravnux_mail_core::engine::{self, Key};
 use ravnux_mail_core::message::{Entry, View};
 use ravnux_mail_core::safety::Risk;
+use ravnux_mail_core::sign::Rich;
 use ravnux_mail_core::store::{self, Role};
 use ravnux_mail_core::{t, util};
 use std::collections::HashSet;
@@ -26,8 +28,20 @@ pub struct Letter {
     /// The message that is being answered was encrypted.
     secret: bool,
     focus: bool,
-    /// Where the writing starts, in characters.
-    at: usize,
+    pen: Pen,
+}
+
+impl Letter {
+    fn new(d: Draft) -> Letter {
+        let pen = Pen::new(&d.id, Rich::with(&d.body, d.design.as_ref()), 17.0 / 15.0);
+        Letter { d, dirty: None, more: false, warn: false, secret: false, focus: false, pen }
+    }
+
+    /// Takes over what stands in the window.
+    fn take(&mut self) {
+        self.d.body.clone_from(&self.pen.rich.text);
+        self.d.design = self.pen.rich.design();
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -61,6 +75,11 @@ fn person(p: &(String, String)) -> String {
 
 impl App {
     pub fn write(&mut self, s: &Snap) {
+        self.write_to(s, Draft::default());
+    }
+
+    /// A new letter in which something stands already.
+    pub fn write_to(&mut self, s: &Snap, d: Draft) {
         let Some(a) = s.accounts.first() else { return };
         let here = match &self.place {
             crate::Place::Folder(x, _) if s.accounts.iter().any(|a| a.id == *x) => x.clone(),
@@ -68,7 +87,7 @@ impl App {
         };
         self.leave_letter();
         let sign = signature(s, &here, false);
-        self.letter = Some(Letter { d: Draft { id: store::new_id(), account: here, sign, ..Default::default() }, dirty: None, more: false, warn: false, secret: false, focus: true, at: 0 });
+        self.letter = Some(Letter { focus: true, more: !d.cc.is_empty(), ..Letter::new(Draft { id: store::new_id(), account: here, sign, ..d }) });
         self.page = Page::Compose;
     }
 
@@ -129,19 +148,23 @@ impl App {
             self.engine.desk(Job::Save(d.clone()));
             self.engine.desk(Job::AttachData(d.id.clone(), v.files.iter().filter(|f| !f.inside || f.data.len() > 20_000).map(|f| (f.name.clone(), f.data.clone())).collect()));
         }
-        self.letter = Some(Letter { more: !d.cc.is_empty(), d, dirty: None, warn: e.risk > Risk::None, secret: e.encrypted, focus: true, at });
+        let mut l = Letter { more: !d.cc.is_empty(), warn: e.risk > Risk::None, secret: e.encrypted, focus: true, ..Letter::new(d) };
+        l.pen.range = (at, at);
+        self.letter = Some(l);
         self.page = Page::Compose;
     }
 
     pub fn reopen(&mut self, d: &Draft) {
         self.leave_letter();
-        self.letter = Some(Letter { d: d.clone(), dirty: None, more: !d.cc.is_empty() || !d.bcc.is_empty(), warn: false, secret: false, focus: false, at: 0 });
+        self.engine.desk(Job::ShowPics(d.pics.iter().map(|p| p.id.clone()).collect()));
+        self.letter = Some(Letter { more: !d.cc.is_empty() || !d.bcc.is_empty(), ..Letter::new(d.clone()) });
         self.page = Page::Compose;
     }
 
     /// Stores the open letter as a draft and closes it.
     pub fn leave_letter(&mut self) {
-        if let Some(l) = self.letter.take() {
+        if let Some(mut l) = self.letter.take() {
+            l.take();
             if l.dirty.is_some() && !l.d.empty() {
                 self.engine.desk(Job::Save(l.d));
             }
@@ -154,6 +177,15 @@ impl App {
             self.engine.desk(Job::Save(l.d.clone()));
             self.engine.desk(Job::Attach(l.d.id.clone(), paths));
         }
+    }
+
+    /// Chooses pictures that stand in the text.
+    fn photo(&mut self) {
+        let Some(l) = &mut self.letter else { return };
+        l.dirty = None;
+        self.engine.desk(Job::Save(l.d.clone()));
+        let id = l.d.id.clone();
+        self.choose(t("Bild in den Text setzen", "Put a picture into the text"), Some(("PNG, JPG, GIF, WebP", &["png", "jpg", "jpeg", "gif", "webp"])), move |p| Job::LetterPics(id, p));
     }
 
     fn pick(&mut self) {
@@ -244,7 +276,15 @@ pub fn show(app: &mut App, ui: &mut Ui, s: &Snap) {
     let account = s.accounts.iter().find(|a| a.id == l.d.account).cloned();
     let now = ui.input(|i| i.time);
     let mut key = false;
-    let (mut send, mut pick, mut discard, mut close, mut detach) = (false, false, false, false, None);
+    let (mut send, mut pick, mut photo, mut discard, mut close, mut detach) = (false, false, false, false, false, None);
+    // Pictures that were chosen for this letter and are ready by now.
+    let placed: Vec<_> = {
+        let mut g = engine::lock(&app.engine.shared);
+        let all = std::mem::take(&mut g.placed);
+        let (own, other) = all.into_iter().partition::<Vec<_>, _>(|p| p.0 == l.d.id);
+        g.placed = other;
+        own.into_iter().map(|p| p.1).collect()
+    };
 
     let full = ui.available_width();
     let wide = full > 860.0;
@@ -303,26 +343,20 @@ pub fn show(app: &mut App, ui: &mut Ui, s: &Snap) {
                 muted(ui, format!("{} {}", t("Suche den Schlüssel von", "Looking for the key of"), busy.join(", ")));
             }
         }
-        let tag = ui.label(RichText::new(t("Nachricht", "Message")).color(MUTED));
-        let body = egui::Frame::new()
-            .fill(PANEL)
-            .stroke(egui::Stroke::new(1.0, FIELD))
-            .corner_radius(10)
-            .inner_margin(egui::Margin::symmetric(14, 12))
-            .show(ui, |ui| ui.add(egui::TextEdit::multiline(&mut l.d.body).frame(egui::Frame::NONE).font(regular(17.0)).desired_rows(12).desired_width(f32::INFINITY)))
-            .inner
-            .labelled_by(tag.id);
         if first && reply {
             // Start above or below the quoted text.
-            let mut st = egui::TextEdit::load_state(ui.ctx(), body.id).unwrap_or_default();
-            st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(l.at))));
-            st.store(ui.ctx(), body.id);
-            body.request_focus();
+            l.pen.focus = 3;
         }
-        if body.has_focus() {
-            ui.painter().rect_stroke(body.rect.expand2(vec2(14.0, 12.0)), 6.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
+        for f in placed {
+            let w = engine::lock(&app.engine.shared).pics.get(&f.id).map_or(300, |p| p.w as u32);
+            l.pen.picture(&f.id, w);
+            l.d.pics.push(f);
+            changed = true;
         }
-        changed |= body.changed();
+        if crate::editor::letter(app, ui, &mut l.pen, &mut photo) || changed {
+            l.take();
+            changed = true;
+        }
         if changed {
             l.dirty = Some(now);
         }
@@ -353,23 +387,13 @@ pub fn show(app: &mut App, ui: &mut Ui, s: &Snap) {
             let ok = l.d.recipients().is_ok_and(|r| !r.is_empty()) && !(s.settings.pgp && Lock::new(s, &l.d, account.as_ref()).stops());
             send = primary(ui, icons::SENT, t("Senden", "Send"), ok).clicked() || (ok && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter)));
             pick = plain(ui, icons::CLIP, t("Datei anhängen", "Attach file")).clicked();
-            let r = quiet(ui, icons::SMILE, "Emoji");
-            let mut put = None;
-            egui::Popup::menu(&r).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| put = crate::editor::emojis(ui).map(str::to_owned));
             if let Some(x) = crate::book::pick(ui, s) {
                 if l.d.subject.trim().is_empty() {
                     l.d.subject = x.subject;
                 }
-                put = Some(x.text);
-            }
-            if let Some(x) = put {
                 // In the place where the cursor stands.
-                let mut st = egui::TextEdit::load_state(ui.ctx(), body.id).unwrap_or_default();
-                let at = st.cursor.char_range().map_or(0, |c| usize::from(c.primary.index)).min(l.d.body.chars().count());
-                let i = l.d.body.char_indices().nth(at).map_or(l.d.body.len(), |c| c.0);
-                l.d.body.insert_str(i, &x);
-                st.cursor.set_char_range(Some(egui::text::CCursorRange::one(egui::text::CCursor::new(at + x.chars().count()))));
-                st.store(ui.ctx(), body.id);
+                l.pen.put(&x.text);
+                l.take();
                 l.dirty = Some(now);
             }
             if s.settings.pgp && account.as_ref().is_some_and(|a| s.keys.mine(&a.email).is_some()) {
@@ -457,6 +481,7 @@ pub fn show(app: &mut App, ui: &mut Ui, s: &Snap) {
         if !l.d.name.trim().is_empty() {
             app.engine.send(ravnux_mail_core::engine::Cmd::Name(l.d.account.clone(), l.d.name.clone()));
         }
+        l.take();
         let id = l.d.id.clone();
         app.engine.desk(Job::Save(l.d));
         app.engine.desk(Job::Send(id));
@@ -475,6 +500,8 @@ pub fn show(app: &mut App, ui: &mut Ui, s: &Snap) {
             app.page = Page::Mail;
         } else if pick {
             app.pick();
+        } else if photo {
+            app.photo();
         } else if !dropped.is_empty() {
             app.attach(dropped);
         }

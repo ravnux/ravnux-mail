@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+- Runs on in the background when the window is closed, with a symbol in the panel that shows unread mail
+- Can start together with the computer
+- A click on a note opens the new message
+- Bold, italic, colors, sizes, lists, links and pictures right in the message
+- Opens mailto links and can be chosen as the standard mail program
+- Closing the window no longer waits for the server, the rest is finished in the background
+- A second start brings back the window instead of an error
+
 ## 0.6.1
 
 First public release (beta).

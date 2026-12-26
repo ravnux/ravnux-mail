@@ -24,6 +24,12 @@ ATTACHMENTS
   network nor access to your files. Deleting an attachment keeps the message;
   the original goes to the trash.
 
+IN THE BACKGROUND
+  When you close the window, RAVNUX Mail keeps running and tells you about
+  new mail. The symbol in the panel or a second start brings the window back.
+  Quit with Ctrl Q. Switch it off, or let it start with the computer, in the
+  settings under "Notifications".
+
 SIGNATURES, TEMPLATES, RULES, CONTACTS
   Everything about them is in the settings. Pictures in a signature travel
   inside the message, nothing is loaded from the internet. Rules work while
@@ -46,4 +52,6 @@ REQUIREMENTS
 
 OPTIONS
   --no-intro      skip the start animation
+  --background    start without a window
+  mailto:...      write a message to this address
   --lang de|en|fr|es|it|pt|nl|pl|tr|ru

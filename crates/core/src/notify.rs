@@ -4,6 +4,7 @@ use crate::message::Entry;
 use crate::safety::Risk;
 use crate::{t, util};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Some desktops read tags in the text, so none may come from a message.
 fn plain(s: &str, n: usize) -> String {
@@ -21,13 +22,51 @@ fn words(new: &[Entry], details: bool) -> (String, String) {
     (title, l.join("\n"))
 }
 
-pub fn show(new: Vec<Entry>, details: bool) {
+/// Notes that are being watched for a click.
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+
+pub type Click = Box<dyn FnOnce() + Send>;
+type Hints<'a> = HashMap<&'a str, zbus::zvariant::Value<'a>>;
+
+fn send(title: &str, text: &str, click: Option<Click>) -> zbus::Result<()> {
+    const NAME: &str = "org.freedesktop.Notifications";
+    let c = zbus::blocking::Connection::session()?;
+    let p = zbus::blocking::Proxy::new(&c, NAME, "/org/freedesktop/Notifications", NAME)?;
+    let click = click.filter(|_| OPEN.load(Ordering::Relaxed) < 20);
+    // Listens before the note is shown, so that no click gets lost.
+    let signals = click.is_some().then(|| p.receive_all_signals()).transpose()?;
+    let hints: Hints = HashMap::from([("desktop-entry", "ravnux-mail".into()), ("category", "email.arrived".into())]);
+    let what: Vec<&str> = if click.is_some() { vec!["default", t("Öffnen", "Open")] } else { Vec::new() };
+    let id: u32 = p.call("Notify", &("RAVNUX Mail", 0u32, "ravnux-mail", title, text, what, hints, 8_000i32))?;
+    let (Some(signals), Some(click)) = (signals, click) else { return Ok(()) };
+    OPEN.fetch_add(1, Ordering::Relaxed);
+    for m in signals {
+        let name = m.header().member().map(|m| m.to_string()).unwrap_or_default();
+        if name == "ActionInvoked" && m.body().deserialize::<(u32, String)>().is_ok_and(|x| x.0 == id) {
+            click();
+            break;
+        }
+        if name == "NotificationClosed" && m.body().deserialize::<(u32, u32)>().is_ok_and(|x| x.0 == id) {
+            break;
+        }
+    }
+    OPEN.fetch_sub(1, Ordering::Relaxed);
+    Ok(())
+}
+
+/// Tells about new mail. `click` gets the message, if there is only one.
+pub fn show(new: Vec<Entry>, details: bool, click: impl FnOnce(Option<Entry>) + Send + 'static) {
     std::thread::spawn(move || {
         let (title, text) = words(&new, details);
-        let Ok(c) = zbus::blocking::Connection::session() else { return };
-        let hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::from([("desktop-entry", "ravnux-mail".into()), ("category", "email.arrived".into())]);
-        let none: Vec<&str> = Vec::new();
-        let _ = c.call_method(Some("org.freedesktop.Notifications"), "/org/freedesktop/Notifications", Some("org.freedesktop.Notifications"), "Notify", &("RAVNUX Mail", 0u32, "ravnux-mail", title.as_str(), text.as_str(), none, hints, 8_000i32));
+        let one = if new.len() == 1 { new.into_iter().next() } else { None };
+        let _ = send(&title, &text, Some(Box::new(move || click(one))));
+    });
+}
+
+/// A short note about the program itself.
+pub fn say(title: String, text: String, click: Option<Click>) {
+    std::thread::spawn(move || {
+        let _ = send(&title, &text, click);
     });
 }
 

@@ -54,8 +54,19 @@ pub enum Cmd {
     Update,
     /// Result of a look for a new version.
     Looked(update::State),
+    /// Answers as soon as everything before it is done.
+    Settled(Tx<()>),
     /// What decrypting has shown, for the list.
     Opened(Key, Box<Entry>),
+}
+
+/// What was asked for outside of the window: by the symbol in the panel, a
+/// note on the desktop or a second start of the program.
+pub enum Call {
+    Show,
+    Mail(Key),
+    Write(Box<Draft>),
+    Quit,
 }
 
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -102,6 +113,8 @@ pub struct Shared {
     pub pics: HashMap<String, Arc<crate::picture::Pic>>,
     /// Files that were chosen for a signature. True for pictures.
     pub loaded: Vec<(bool, crate::compose::Attached)>,
+    /// Pictures for the text of a letter, with the number of the letter.
+    pub placed: Vec<(String, crate::compose::Attached)>,
     pub folders: HashMap<String, Vec<Folder>>,
     pub mails: HashMap<(String, String), Arc<Index>>,
     pub status: HashMap<String, Status>,
@@ -125,6 +138,7 @@ pub struct Shared {
     /// Last successful and next look for a new version.
     pub looked: i64,
     pub look_next: Option<i64>,
+    pub calls: Vec<Call>,
 }
 
 impl Default for Shared {
@@ -140,6 +154,7 @@ impl Default for Shared {
             book: Arc::default(),
             pics: HashMap::new(),
             loaded: Vec::new(),
+            placed: Vec::new(),
             folders: HashMap::new(),
             mails: HashMap::new(),
             status: HashMap::new(),
@@ -157,6 +172,7 @@ impl Default for Shared {
             update: Default::default(),
             looked: 0,
             look_next: None,
+            calls: Vec::new(),
         }
     }
 }
@@ -167,6 +183,7 @@ pub struct Engine {
     read: Tx<Key>,
     desk: Tx<Job>,
     mover: Tx<bool>,
+    wake: Wake,
 }
 
 pub fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -199,10 +216,28 @@ impl Engine {
             std::thread::spawn(move || Worker { me, net: n, s, wake: w, slot: k, desk: d, store: None, conf: Config::default(), dns: Checker::default(), looked: None, watch: Default::default() }.run(rx));
         }
         {
-            let (s, tx) = (shared.clone(), tx.clone());
-            std::thread::spawn(move || reader(s, wake, slot, read_rx, tx));
+            let (s, w, tx) = (shared.clone(), wake.clone(), tx.clone());
+            std::thread::spawn(move || reader(s, w, slot, read_rx, tx));
         }
-        Engine { shared, tx, read, desk, mover }
+        Engine { shared, tx, read, desk, mover, wake }
+    }
+
+    pub fn call(&self, c: Call) {
+        lock(&self.shared).calls.push(c);
+        (self.wake)();
+    }
+
+    /// Unread messages in all inboxes.
+    pub fn unread(&self) -> usize {
+        let g = lock(&self.shared);
+        let inbox = |a: &str, d: &str| g.folders.get(a).is_some_and(|l| l.iter().any(|f| f.dir == d && f.role == Role::Inbox));
+        g.mails.iter().filter(|(k, _)| inbox(&k.0, &k.1)).flat_map(|(_, i)| i.mails.values()).filter(|e| !e.seen && !e.gone).count()
+    }
+
+    /// The window is gone. What it showed does not stay in memory.
+    pub fn forget(&self) {
+        let mut g = lock(&self.shared);
+        (g.open, g.locked, g.tool, g.setup) = (None, None, Default::default(), Setup::Idle);
     }
 
     pub fn desk_sender(&self) -> Tx<Job> {
@@ -250,6 +285,14 @@ impl Engine {
     /// Carries out everything that is waiting without delay.
     pub fn flush(&self) {
         let _ = self.mover.send(true);
+    }
+
+    /// Waits a moment until everything that was handed over is stored.
+    pub fn settle(&self) {
+        let (t, r) = channel::<()>();
+        self.desk(Job::Settled(t.clone()));
+        self.send(Cmd::Settled(t));
+        let _ = r.recv_timeout(Duration::from_secs(4));
     }
 
     fn changed(&self, at: Vec<(String, String)>) {
@@ -462,6 +505,7 @@ impl Worker {
             }
             Cmd::News(a, dir) => self.sync_one(&a, Some(&dir)),
             Cmd::Read(_) => {}
+            Cmd::Settled(t) => drop(t),
             Cmd::Save(at) => self.save(&at),
             Cmd::Opened(k, n) => self.change(&k, |e| {
                 e.reveal(&n);
@@ -863,7 +907,14 @@ impl Worker {
             new.extend(self.folder(&store, a, f, &mut c)?);
         }
         if !new.is_empty() && self.conf.settings.notify {
-            notify::show(new, self.conf.settings.notify_text);
+            let (s, wake) = (self.s.clone(), self.wake.clone());
+            notify::show(new, self.conf.settings.notify_text, move |one| {
+                let mut g = lock(&s);
+                let key = one.and_then(|e| g.mails.iter().find_map(|(k, i)| i.mails.iter().find(|(_, x)| !x.gone && (x.date, &x.from_addr, &x.subject) == (e.date, &e.from_addr, &e.subject)).map(|(u, _)| (k.0.clone(), k.1.clone(), *u))));
+                g.calls.push(key.map_or(Call::Show, Call::Mail));
+                drop(g);
+                wake();
+            });
         }
         if dir.is_none() {
             let mut n = HashMap::new();

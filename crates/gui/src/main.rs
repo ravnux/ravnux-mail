@@ -1,6 +1,7 @@
 //! RAVNUX Mail: a mail program for Linux that puts safety first.
 //! Author: RAVNUX
 
+mod background;
 mod compose;
 mod book;
 mod editor;
@@ -18,14 +19,15 @@ mod widgets;
 
 use eframe::egui::{self, pos2, vec2, Align2, CornerRadius, Key as Press, RichText, Sense, TextureHandle, Ui};
 use ravnux_mail_core::compose::Draft;
-use ravnux_mail_core::desk::{Job, State};
-use ravnux_mail_core::engine::{lock, Cmd, Engine, Key, Phase, Status};
+use ravnux_mail_core::desk::State;
+use ravnux_mail_core::engine::{lock, Call, Cmd, Engine, Key, Phase, Status};
 use ravnux_mail_core::message::View;
 use ravnux_mail_core::safety::Risk;
 use ravnux_mail_core::store::{self, Account, Folder, Index, Role, Settings};
 use ravnux_mail_core::{lang, set_lang, t, update, util, Lang, VERSION};
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use theme::*;
 use widgets::*;
 
@@ -102,7 +104,7 @@ pub struct Snap {
 }
 
 pub struct App {
-    pub engine: Engine,
+    pub engine: Arc<Engine>,
     pub page: Page,
     pub place: Place,
     search: String,
@@ -115,11 +117,7 @@ pub struct App {
     pub updates: bool,
     /// Keys and switch with which the open message was read.
     read_with: Option<(bool, usize)>,
-    /// Version whose notice was put aside.
-    later: Option<String>,
-    /// Since when the window waits to be closed, because something is still
-    /// on its way.
-    closing: Option<f64>,
+    keep: Arc<Keep>,
     sent: u32,
     pub link: Option<reader::Target>,
     pub ask_file: Option<usize>,
@@ -148,8 +146,20 @@ pub struct App {
     pub shown: reader::Shown,
 }
 
+/// What outlives the window.
+#[derive(Default)]
+struct Keep {
+    /// The program is to end together with the window.
+    quit: AtomicBool,
+    /// Version whose notice was put aside.
+    later: Mutex<Option<String>>,
+}
+
 struct Args {
     skip: bool,
+    /// Start without a window.
+    quiet: bool,
+    link: Option<String>,
 }
 
 fn main() -> eframe::Result {
@@ -160,24 +170,66 @@ fn main() -> eframe::Result {
     }
     set_lang(store::saved_lang().unwrap_or_else(Lang::system));
     let Some(args) = parse_args() else { return Ok(()) };
+    let (bus, cell) = match background::start(args.link.as_deref(), args.quiet) {
+        background::Start::Handed => return Ok(()),
+        background::Start::First(b, c) => (b, c),
+    };
+    let bell = Arc::new(background::Bell::default());
+    let engine = Arc::new({
+        let b = bell.clone();
+        Engine::start(move || b.ring())
+    });
+    let _ = cell.set(engine.clone());
+    background::panel(engine.clone(), bell.clone());
+    if let Some(d) = args.link.as_deref().and_then(Draft::from_link) {
+        engine.call(Call::Write(Box::new(d)));
+    }
+    let keep = Arc::new(Keep::default());
+    let mut told = None;
+    let mut show = !args.quiet || background::wait(&engine, &bell, bus.as_ref(), &mut told, true);
+    let mut intro = !args.skip && !args.quiet;
+    while show {
+        let r = window(&engine, &bell, &keep, std::mem::take(&mut intro));
+        *lock(&bell.window) = None;
+        engine.forget();
+        if let Err(e) = r {
+            eprintln!("{} {e}", t("Das Fenster ließ sich nicht öffnen:", "The window could not be opened:"));
+            background::finish(&engine, &bell);
+            return Err(e);
+        }
+        show = !keep.quit.load(Ordering::Relaxed) && background::stays(&engine) && background::wait(&engine, &bell, bus.as_ref(), &mut told, false);
+        if !show && !background::finish(&engine, &bell) {
+            // A letter did not get out. That must not happen in silence.
+            lock(&engine.shared).calls.clear();
+            keep.quit.store(false, Ordering::Relaxed);
+            show = true;
+        }
+    }
+    Ok(())
+}
+
+/// Opens the window and returns when it is closed.
+fn window(engine: &Arc<Engine>, bell: &Arc<background::Bell>, keep: &Arc<Keep>, intro: bool) -> eframe::Result {
     let mut view = egui::ViewportBuilder::default().with_app_id("ravnux-mail").with_title("RAVNUX Mail").with_inner_size(vec2(1360.0, 860.0)).with_min_inner_size(vec2(1000.0, 600.0));
     if let Ok(i) = eframe::icon_data::from_png_bytes(ICON) {
         view = view.with_icon(i);
     }
     let options = eframe::NativeOptions { viewport: view, ..Default::default() };
-    let r = eframe::run_native("ravnux-mail", options, Box::new(move |cc| Ok(Box::new(App::new(cc, args)))));
-    if let Err(e) = &r {
-        eprintln!("{} {e}", t("Das Fenster ließ sich nicht öffnen:", "The window could not be opened:"));
-    }
-    r
+    let (engine, bell, keep) = (engine.clone(), bell.clone(), keep.clone());
+    eframe::run_native("ravnux-mail", options, Box::new(move |cc| {
+        *lock(&bell.window) = Some(cc.egui_ctx.clone());
+        Ok(Box::new(App::new(cc, engine, keep, intro)))
+    }))
 }
 
 fn parse_args() -> Option<Args> {
-    let mut a = Args { skip: false };
+    let mut a = Args { skip: false, quiet: false, link: None };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
         match x.as_str() {
             "--no-intro" => a.skip = true,
+            "--background" => a.quiet = true,
+            l if Draft::from_link(l).is_some() => a.link = Some(l.to_owned()),
             "--lang" => {
                 if let Some(l) = it.next().and_then(|l| Lang::from_code(&l)) {
                     set_lang(l);
@@ -188,7 +240,7 @@ fn parse_args() -> Option<Args> {
                 return None;
             }
             _ => {
-                println!("ravnux-mail [--no-intro] [--lang {}] [--version]", Lang::ALL.map(Lang::code).join("|"));
+                println!("ravnux-mail [--no-intro] [--background] [--lang {}] [--version] [mailto:…]", Lang::ALL.map(Lang::code).join("|"));
                 return None;
             }
         }
@@ -225,25 +277,23 @@ pub fn flag_button(ui: &mut Ui, flag: &TextureHandle, l: Lang, on: bool, size: e
 }
 
 impl App {
-    fn new(cc: &eframe::CreationContext<'_>, args: Args) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>, keep: Arc<Keep>, intro: bool) -> Self {
         let ctx = &cc.egui_ctx;
         theme::install(ctx);
-        let wake = ctx.clone();
+        let sent = lock(&engine.shared).sent;
         App {
-            engine: Engine::start(move || wake.request_repaint()),
             page: Page::Mail,
             place: Place::Inbox,
             search: String::new(),
             pics: Pictures { icon: texture(ctx, "icon", ICON), wordmark: texture(ctx, "wordmark", WORDMARK), medal: texture(ctx, "medal", MEDAL), flags: FLAGS.iter().zip(Lang::ALL).map(|(f, l)| texture(ctx, l.code(), f)).collect() },
-            splash: (!args.skip).then(|| splash::Splash::new(ctx.input(|i| i.time))),
+            splash: intro.then(|| splash::Splash::new(ctx.input(|i| i.time))),
             form: pages::Form::default(),
             letter: None,
             pgp: Default::default(),
             updates: false,
             read_with: None,
-            later: None,
-            closing: None,
-            sent: 0,
+            sent,
+            keep,
             link: None,
             ask_file: None,
             inside: false,
@@ -263,6 +313,38 @@ impl App {
             palette: None,
             prefs: Default::default(),
             shown: Default::default(),
+            engine,
+        }
+    }
+
+    /// Ends the program, not only the window.
+    pub fn quit(&mut self, ctx: &egui::Context) {
+        self.leave_letter();
+        self.keep.quit.store(true, Ordering::Relaxed);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+    }
+
+    /// Does what was asked for outside of the window.
+    fn answer_calls(&mut self, ui: &Ui, s: &Snap) {
+        let calls = std::mem::take(&mut lock(&self.engine.shared).calls);
+        if calls.is_empty() {
+            return;
+        }
+        let ctx = ui.ctx();
+        ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+        ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+        if !ui.input(|i| i.focused) {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+        }
+        for c in calls {
+            match c {
+                Call::Mail(k) if mailbox::entry(s, &k).is_some() => {
+                    self.go(Place::Inbox);
+                    self.open(s, k, ui.input(|i| i.time));
+                }
+                Call::Write(d) => self.write_to(s, *d),
+                _ => {}
+            }
         }
     }
 
@@ -431,6 +513,19 @@ pub fn folder(f: &Folder) -> String {
 }
 
 impl eframe::App for App {
+    /// Also called while the window is hidden.
+    fn logic(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        let quit = {
+            let mut g = lock(&self.engine.shared);
+            let n = g.calls.len();
+            g.calls.retain(|c| !matches!(c, Call::Quit));
+            n != g.calls.len()
+        };
+        if quit {
+            self.quit(ctx);
+        }
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let s = self.snap();
         let frame = |c, x, y| egui::Frame::new().fill(c).inner_margin(egui::Margin::symmetric(x, y));
@@ -458,7 +553,7 @@ impl eframe::App for App {
             return self.over(ui, &s);
         }
         if let update::State::New(v) = &s.update {
-            if self.later.as_ref() != Some(v) {
+            if lock(&self.keep.later).as_ref() != Some(v) {
                 egui::Panel::top("update").frame(frame(EMPTY, 16, 2)).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.set_min_height(46.0);
@@ -466,7 +561,7 @@ impl eframe::App for App {
                         ui.label(RichText::new(t("RAVNUX Mail {} ist da", "RAVNUX Mail {} is available").replace("{}", v)).font(bold(15.0)));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if quiet(ui, "", t("Später", "Later")).clicked() {
-                                self.later = Some(v.clone());
+                                *lock(&self.keep.later) = Some(v.clone());
                             }
                             if primary(ui, icons::OPEN, t("Herunterladen", "Download"), true).clicked() {
                                 self.download(ui);
@@ -475,6 +570,10 @@ impl eframe::App for App {
                     });
                 });
             }
+        }
+        self.answer_calls(ui, &s);
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, Press::Q)) {
+            self.quit(ui.ctx());
         }
         let was = self.page;
         self.palette(ui, &s);
@@ -570,31 +669,10 @@ impl App {
             lock(&self.engine.shared).hint = None;
             self.say(ui, h);
         }
-        // Closing the window finishes what is waiting first, then ends. The
-        // server may take its time, but not for ever: changes are kept.
+        // What is still waiting is finished without the window.
         let now = ui.input(|i| i.time);
-        let letters = s.outbox.iter().any(|o| !matches!(o.1, State::Failed(_)));
-        let busy = letters || s.ops > 0 && self.closing.is_none_or(|c| now - c < 6.0);
         if ui.input(|i| i.viewport().close_requested()) {
             self.leave_letter();
-            if busy && self.closing.is_none() {
-                self.closing = Some(now);
-                self.undo = None;
-                self.engine.desk(Job::Flush);
-                self.engine.flush();
-            }
-            if busy {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            }
-        } else if self.closing.is_some() && !busy {
-            if s.outbox.is_empty() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-            } else {
-                self.closing = None;
-            }
-        }
-        if self.closing.is_some() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(300));
         }
         self.keep_book(ui, s, self.page != Page::Settings || ui.input(|i| i.viewport().close_requested()));
         editor::window(self, ui);

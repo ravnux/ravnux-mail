@@ -26,8 +26,9 @@ Encrypted on your disk, warns about phishing, checks every attachment. No ads, n
 | 🔒 **Encrypted storage** | Messages, contacts and passwords are encrypted on your computer (XChaCha20-Poly1305) |
 | 🚫 **No trackers** | Pictures from the internet are never loaded, scripts and forms never run, trackers are removed from links |
 | 🔑 **OpenPGP** | Create keys, encrypt and sign messages, texts and files |
+| 🎨 **Formatted text** | Bold, colors, sizes, lists, links and pictures right in the message. Without them it stays plain text |
 | ✍️ **Signatures** | Editor with colors, pictures, emojis and an HTML view |
-| ⚡ **New mail at once** | Messages appear as soon as they arrive while RAVNUX Mail is open |
+| ⚡ **New mail at once** | Keeps running quietly in the background and tells you about new mail, even with the window closed |
 | 💬 **Conversations** | Messages that belong together stay together, with fast search |
 | 🗂️ **Order** | Rules, templates, contacts, spam filter, import and export (MBOX, VCF) |
 | ↩️ **Undo** | Take back a sent message for 10 seconds, bring back deleted ones |
@@ -44,8 +45,8 @@ Encrypted on your disk, warns about phishing, checks every attachment. No ads, n
 | ![View, download and delete](docs/attachments.png) | ![A PDF in the viewer](docs/viewer.png) |
 | ✍️ **Signature editor** | 🔒 **Safety** |
 | ![Signature editor](docs/signature.png) | ![Safety page](docs/safety.png) |
-| 🌍 **10 languages** | |
-| ![Choice of languages](docs/languages.png) | |
+| 🎨 **Formatted text** | 🌍 **10 languages** |
+| ![Writing a message with a picture](docs/writing.png) | ![Choice of languages](docs/languages.png) |
 
 ## 🚀 Installation
 
@@ -56,26 +57,26 @@ Encrypted on your disk, warns about phishing, checks every attachment. No ads, n
 ### 🔵 Fedora
 
 ```sh
-sudo dnf install ./ravnux-mail-0.6.1-1.x86_64.rpm
+sudo dnf install ./ravnux-mail-0.7.0-1.x86_64.rpm
 ```
 
 ### 🟢 openSUSE
 
 ```sh
-sudo zypper install --allow-unsigned-rpm ./ravnux-mail-0.6.1-1.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./ravnux-mail-0.7.0-1.x86_64.rpm
 ```
 
 ### 🟠 Debian, Ubuntu, Linux Mint, Pop!_OS
 
 ```sh
-sudo apt install ./ravnux-mail_0.6.1_amd64.deb
+sudo apt install ./ravnux-mail_0.7.0_amd64.deb
 ```
 
 ### ⚫ Arch, Void and all others
 
 ```sh
-tar xf ravnux-mail-0.6.1-linux-x86_64.tar.gz
-cd ravnux-mail-0.6.1-linux-x86_64
+tar xf ravnux-mail-0.7.0-linux-x86_64.tar.gz
+cd ravnux-mail-0.7.0-linux-x86_64
 sudo ./install.sh
 ```
 
@@ -108,6 +109,8 @@ Your messages stay in `~/.local/share/ravnux-mail` until you delete that folder.
 2. Enter your name, mail address and password. The servers are filled in for you.
 3. Click **Connect account**. Your messages are loaded and stored encrypted.
 
+💡 Closing the window keeps RAVNUX Mail running, so you hear about new mail. A symbol in the panel brings it back (on GNOME this needs the AppIndicator extension, or just start RAVNUX Mail again). Quit with **Ctrl Q**, or change this under **Settings → Notifications**. There you can also let it start with the computer.
+
 **Some providers need one step first:**
 
 | Provider | What to do |
@@ -121,8 +124,7 @@ Your messages stay in `~/.local/share/ravnux-mail` until you delete that folder.
 
 - Sign-in for Outlook, Hotmail and Microsoft 365
 - Accounts work by IMAP only, not by POP3
-- Notices and rules only work while RAVNUX Mail is open
-- Bold, colors and pictures work in signatures, not yet in the message itself
+- Notices and rules only work while RAVNUX Mail is running
 - The search covers messages stored on your computer
 - There is no calendar
 
