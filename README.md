@@ -54,8 +54,8 @@ Download the file for your system from the [latest release](https://github.com/r
 
 | System | File |
 |---|---|
-| 🪟 **Windows 10 and 11, 64 bit** (almost every PC) | `RAVNUX-Mail-Setup-0.8.0-x64.exe` |
-| 🪟 **Windows 10, 32 bit** | `RAVNUX-Mail-Setup-0.8.0-x86.exe` |
+| 🪟 **Windows 10 and 11, 64 bit** (almost every PC) | `RAVNUX-Mail-Setup-0.8.0-x64.zip` |
+| 🪟 **Windows 10, 32 bit** | `RAVNUX-Mail-Setup-0.8.0-x86.zip` |
 | 🐧 **Fedora, openSUSE** | `ravnux-mail-0.8.0-1.x86_64.rpm` |
 | 🐧 **Debian, Ubuntu, Linux Mint, Pop!_OS** | `ravnux-mail_0.8.0_amd64.deb` |
 | 🐧 **Arch, Void and all others** | `ravnux-mail-0.8.0-linux-x86_64.tar.gz` |
@@ -66,10 +66,11 @@ Download the file for your system from the [latest release](https://github.com/r
 |---|---|
 | ![The installer](docs/windows-setup.png) | ![Finished](docs/windows-ready.png) |
 
-1. Double-click `RAVNUX-Mail-Setup-0.8.0-x64.exe`.
-2. Windows may show a blue window, because the program is new and not signed yet. Compare the checksum if you like (see below), then click **More info → Run anyway**.
-3. Choose your language and click **Install**. No administrator is needed.
-4. Click **Start now**. 🎉
+1. Right-click the downloaded ZIP file and choose **Extract All**.
+2. Open the new folder and double-click `RAVNUX-Mail-Setup-0.8.0-x64.exe`.
+3. Windows may show a blue window, because the program is new and not signed yet. Compare the checksum if you like (see below), then click **More info → Run anyway**.
+4. Choose your language and click **Install**. No administrator is needed.
+5. Click **Start now**. 🎉
 
 **Update:** Start the new setup file, it replaces the old version. Your messages and accounts stay.
 
@@ -77,7 +78,7 @@ Download the file for your system from the [latest release](https://github.com/r
 
 **Uninstall:** Windows Settings → Apps → RAVNUX Mail → Uninstall. You decide whether your messages and accounts are removed too.
 
-**Check the file (optional):** Run this in PowerShell and compare the result with `SHA256SUMS`:
+**Check the file (optional):** After extracting, run this in PowerShell and compare the result with `SHA256SUMS`:
 
 ```powershell
 Get-FileHash .\RAVNUX-Mail-Setup-0.8.0-x64.exe

@@ -25,3 +25,8 @@ for A in x86_64:x64 i686:x86; do
   rm -rf "dist/$D"
 done
 (cd dist && sha256sum ./*.tar.gz ./*.deb ./*.rpm ./*.exe ./*.zip > SHA256SUMS)
+# Browsers often block setup files, so they are offered in ZIP files. The
+# checksums are those of the setup files inside.
+for N in x64 x86; do
+  (cd dist && zip -qX "RAVNUX-Mail-Setup-$V-$N.zip" "RAVNUX-Mail-Setup-$V-$N.exe")
+done
