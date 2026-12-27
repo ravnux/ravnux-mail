@@ -2,13 +2,16 @@
 """Collects the license texts of all Rust packages in the finished program.
 Author: RAVNUX. Writes assets/rust-packages-LICENSE.txt."""
 import json, os, re, subprocess
-T = "x86_64-unknown-linux-gnu"
+SYSTEMS = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-gnu", "i686-pc-windows-gnu"]
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", T], cwd=root))
-tree = subprocess.check_output(["cargo", "tree", "--locked", "-p", "ravnux-mail", "--target", T, "-e", "normal", "--prefix", "none", "-f", "{p}"], cwd=root, text=True)
-used = {tuple(l.split()[:2]) for l in tree.splitlines() if l.strip()}
+packages, used = {}, set()
+for T in SYSTEMS:
+    meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", T], cwd=root))
+    packages.update({(p["name"], "v" + p["version"]): p for p in meta["packages"]})
+    tree = subprocess.check_output(["cargo", "tree", "--locked", "-p", "ravnux-mail", "--target", T, "-e", "normal", "--prefix", "none", "-f", "{p}"], cwd=root, text=True)
+    used |= {tuple(l.split()[:2]) for l in tree.splitlines() if l.strip()}
 texts, missing = {}, []
-for p in sorted(meta["packages"], key=lambda p: (p["name"], p["version"])):
+for p in sorted(packages.values(), key=lambda p: (p["name"], p["version"])):
     if (p["name"], "v" + p["version"]) not in used or p["name"].startswith("ravnux-mail"):
         continue
     d = os.path.dirname(p["manifest_path"])

@@ -39,6 +39,13 @@ impl Lang {
     }
 
     /// The language of the desktop.
+    #[cfg(windows)]
+    pub fn system() -> Lang {
+        crate::win::language().and_then(|v| Lang::from_code(&v)).unwrap_or(Lang::En)
+    }
+
+    /// The language of the desktop.
+    #[cfg(unix)]
     pub fn system() -> Lang {
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty())).and_then(|v| Lang::from_code(&v)).unwrap_or(Lang::En)
     }

@@ -103,7 +103,7 @@ pub fn start(app: &mut App, ui: &mut Ui, s: &Snap) {
             h2(ui, t("Schutz für deine Mails", "Protection for your messages"));
             let own = app.form.own || !keyring;
             if *keyring {
-                if choice(ui, icons::KEY, t("Schlüssel im Schlüsselbund von Linux aufbewahren", "Keep the key in the Linux keyring"), !app.form.own) {
+                if choice(ui, icons::KEY, if cfg!(windows) { t("Schlüssel im Passwortspeicher von Windows aufbewahren", "Keep the key in the Windows password store") } else { t("Schlüssel im Schlüsselbund von Linux aufbewahren", "Keep the key in the Linux keyring") }, !app.form.own) {
                     app.form.own = false;
                 }
                 if choice(ui, icons::LOCK, t("Mit einem eigenen Passwort schützen, das ich bei jedem Start eingebe", "Protect with my own password that I enter at every start"), app.form.own) {
@@ -283,7 +283,7 @@ pub fn account(app: &mut App, ui: &mut Ui, s: &Snap) {
                 if quiet(ui, if show { icons::HIDDEN } else { icons::EYE }, if show { t("Passwort verbergen", "Hide password") } else { t("Passwort anzeigen", "Show password") }).clicked() {
                     app.form.show = !show;
                 }
-                muted(ui, if s.keyring { t("Das Passwort kommt in den Schlüsselbund von Linux. Es wird nur zum Anmelden bei deinem Anbieter benutzt.", "The password goes into the Linux keyring. It is only used to sign in at your provider.") } else { t("Das Passwort wird verschlüsselt gespeichert. Es wird nur zum Anmelden bei deinem Anbieter benutzt.", "The password is stored encrypted. It is only used to sign in at your provider.") });
+                muted(ui, if s.keyring { if cfg!(windows) { t("Das Passwort wird verschlüsselt gespeichert. Es wird nur zum Anmelden bei deinem Anbieter benutzt.", "The password is stored encrypted. It is only used to sign in at your provider.") } else { t("Das Passwort kommt in den Schlüsselbund von Linux. Es wird nur zum Anmelden bei deinem Anbieter benutzt.", "The password goes into the Linux keyring. It is only used to sign in at your provider.") } } else { t("Das Passwort wird verschlüsselt gespeichert. Es wird nur zum Anmelden bei deinem Anbieter benutzt.", "The password is stored encrypted. It is only used to sign in at your provider.") });
                 ui.add_space(8.0);
             }
         });
@@ -403,7 +403,7 @@ pub fn safety(app: &mut App, ui: &mut Ui, s: &Snap) {
             changed |= protect(ui, icons::LINK, t("Tracker aus Links entfernen", "Remove trackers from links"), t("Zusätze, an denen man dich wiedererkennt, fallen weg", "Additions that identify you are dropped"), Some(&mut n.strip_links));
             changed |= protect(ui, icons::PICTURE, t("Bilder beim Senden säubern", "Clean pictures when sending"), t("Ort, Gerät und Zeit der Aufnahme werden entfernt", "Place, device and time of the picture are removed"), Some(&mut n.strip_pictures));
             protect(ui, icons::PICTURE, t("Externe Bilder blockieren", "Block external pictures"), t("Absender sehen nicht, ob und wann du liest", "Senders cannot see if and when you read"), None);
-            protect(ui, icons::FILE, t("Dateien prüfen", "Check files"), t("Jeder Anhang wird von innen untersucht. Läuft ClamAV auf deinem Rechner, prüft es mit.", "Every attachment is examined from the inside. If ClamAV runs on your computer, it checks too."), None);
+            protect(ui, icons::FILE, t("Dateien prüfen", "Check files"), if cfg!(windows) { t("Jeder Anhang wird von innen untersucht. Der Virenscanner von Windows prüft mit.", "Every attachment is examined from the inside. The virus scanner of Windows checks too.") } else { t("Jeder Anhang wird von innen untersucht. Läuft ClamAV auf deinem Rechner, prüft es mit.", "Every attachment is examined from the inside. If ClamAV runs on your computer, it checks too.") }, None);
             protect(ui, icons::EYE, t("Dateien abgeschottet anzeigen", "Show files locked in"), t("PDF, Office und Bilder öffnen sich ohne Internet und ohne Zugriff auf deine Dateien", "PDF, Office and pictures open without internet and without access to your files"), None);
             protect(ui, icons::CODE, t("Aktive Inhalte sperren", "Block active content"), t("Skripte und Formulare in Mails laufen nie", "Scripts and forms in messages never run"), None);
         });
@@ -417,7 +417,7 @@ pub fn safety(app: &mut App, ui: &mut Ui, s: &Snap) {
             ui.add_space(16.0);
             h2(ui, t("Auf diesem Rechner", "On this computer"));
             protect(ui, icons::DISK, t("Mails verschlüsselt speichern", "Store messages encrypted"), t("XChaCha20-Poly1305 mit einem Schlüssel, den nur du hast", "XChaCha20-Poly1305 with a key that only you have"), None);
-            protect(ui, icons::KEY, t("Passwörter schützen", "Protect passwords"), if s.keyring { t("Sie liegen im Schlüsselbund von Linux, nie im Klartext auf der Festplatte", "They are kept in the Linux keyring, never as plain text on the disk") } else { t("Sie sind mit deinem eigenen Passwort verschlüsselt", "They are encrypted with your own password") }, None);
+            protect(ui, icons::KEY, t("Passwörter schützen", "Protect passwords"), if s.keyring { if cfg!(windows) { t("Sie liegen im Passwortspeicher von Windows, nie im Klartext auf der Festplatte", "They are kept in the Windows password store, never as plain text on the disk") } else { t("Sie liegen im Schlüsselbund von Linux, nie im Klartext auf der Festplatte", "They are kept in the Linux keyring, never as plain text on the disk") } } else { t("Sie sind mit deinem eigenen Passwort verschlüsselt", "They are encrypted with your own password") }, None);
             protect(ui, icons::LOCK, t("Nur sichere Verbindungen", "Secure connections only"), t("Server ohne TLS oder mit falschem Zertifikat werden abgelehnt", "Servers without TLS or with a wrong certificate are refused"), None);
             protect(ui, icons::UNDO, t("Löschen mit Netz", "Delete with a safety net"), t("Gelöschtes kommt in den Papierkorb und lässt sich zurückholen. Nichts geht ohne Internet verloren.", "Deleted messages go to the trash and can be brought back. Nothing is lost without internet."), None);
             changed |= protect(ui, icons::REFRESH, t("Nach Updates suchen", "Look for updates"), t("Fragt bei GitHub nach und meldet neue Versionen", "Asks GitHub and tells you about new versions"), Some(&mut n.updates));

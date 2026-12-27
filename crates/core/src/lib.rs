@@ -21,6 +21,8 @@ pub mod store;
 pub mod update;
 pub mod moves;
 pub mod notify;
+#[cfg(windows)]
+pub mod win;
 pub mod preview;
 pub mod scan;
 pub mod sign;

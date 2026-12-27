@@ -1,5 +1,7 @@
-//! RAVNUX Mail: a mail program for Linux that puts safety first.
+//! RAVNUX Mail: a mail program for Linux and Windows that puts safety first.
 //! Author: RAVNUX
+
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod background;
 mod compose;
@@ -9,6 +11,8 @@ mod files;
 mod icons;
 mod mailbox;
 mod settings;
+#[cfg(windows)]
+mod setup;
 mod pages;
 mod pgp;
 mod updates;
@@ -169,6 +173,15 @@ fn main() -> eframe::Result {
         std::process::exit(ravnux_mail_core::preview::child(&own[1..]));
     }
     set_lang(store::saved_lang().unwrap_or_else(Lang::system));
+    #[cfg(windows)]
+    if let Some(code) = {
+        if let Some(l) = own.iter().position(|a| a == "--lang").and_then(|i| Lang::from_code(own.get(i + 1)?)) {
+            set_lang(l);
+        }
+        setup::run()
+    } {
+        std::process::exit(code);
+    }
     let Some(args) = parse_args() else { return Ok(()) };
     let (bus, cell) = match background::start(args.link.as_deref(), args.quiet) {
         background::Start::Handed => return Ok(()),
@@ -193,7 +206,10 @@ fn main() -> eframe::Result {
         *lock(&bell.window) = None;
         engine.forget();
         if let Err(e) = r {
-            eprintln!("{} {e}", t("Das Fenster ließ sich nicht öffnen:", "The window could not be opened:"));
+            let s = format!("{} {e}", t("Das Fenster ließ sich nicht öffnen:", "The window could not be opened:"));
+            eprintln!("{s}");
+            #[cfg(windows)]
+            ravnux_mail_core::win::complain(&format!("{s}\n\n{}", t("RAVNUX Mail braucht einen Grafiktreiber mit OpenGL 2.0 oder neuer.", "RAVNUX Mail needs a graphics driver with OpenGL 2.0 or newer.")));
             background::finish(&engine, &bell);
             return Err(e);
         }
@@ -205,6 +221,8 @@ fn main() -> eframe::Result {
             show = true;
         }
     }
+    #[cfg(windows)]
+    background::leave();
     Ok(())
 }
 
@@ -215,11 +233,31 @@ fn window(engine: &Arc<Engine>, bell: &Arc<background::Bell>, keep: &Arc<Keep>, 
         view = view.with_icon(i);
     }
     let options = eframe::NativeOptions { viewport: view, ..Default::default() };
-    let (engine, bell, keep) = (engine.clone(), bell.clone(), keep.clone());
-    eframe::run_native("ravnux-mail", options, Box::new(move |cc| {
+    draw("ravnux-mail", options, |cc| {
         *lock(&bell.window) = Some(cc.egui_ctx.clone());
-        Ok(Box::new(App::new(cc, engine, keep, intro)))
-    }))
+        Box::new(App::new(cc, engine.clone(), keep.clone(), intro))
+    })
+}
+
+/// Opens a window. Where OpenGL is missing on Windows, for example in a
+/// virtual machine, it is drawn with DirectX.
+fn draw<'a>(name: &str, options: eframe::NativeOptions, app: impl Fn(&eframe::CreationContext<'_>) -> Box<dyn eframe::App> + 'a) -> eframe::Result {
+    #[cfg(windows)]
+    {
+        static DIRECTX: AtomicBool = AtomicBool::new(false);
+        if !DIRECTX.load(Ordering::Relaxed) {
+            let o = eframe::NativeOptions { renderer: eframe::Renderer::Glow, ..options.clone() };
+            // An old OpenGL is noticed while the drawing is being prepared.
+            let r = eframe::run_native(name, o, Box::new(|cc| Ok(app(cc))));
+            if r.is_ok() {
+                return r;
+            }
+            DIRECTX.store(true, Ordering::Relaxed);
+        }
+        eframe::run_native(name, eframe::NativeOptions { renderer: eframe::Renderer::Wgpu, ..options }, Box::new(|cc| Ok(app(cc))))
+    }
+    #[cfg(unix)]
+    eframe::run_native(name, options, Box::new(|cc| Ok(app(cc))))
 }
 
 fn parse_args() -> Option<Args> {
@@ -280,6 +318,8 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>, keep: Arc<Keep>, intro: bool) -> Self {
         let ctx = &cc.egui_ctx;
         theme::install(ctx);
+        #[cfg(windows)]
+        ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(egui::SystemTheme::Dark));
         let sent = lock(&engine.shared).sent;
         App {
             page: Page::Mail,

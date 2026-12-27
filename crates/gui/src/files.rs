@@ -298,7 +298,11 @@ pub fn viewer(app: &mut App, ui: &mut Ui) {
             ui.add_space(6.0);
             symbol(ui, icons::SHIELD, 15.0, MUTED);
             let only = if w.text.is_some() { format!("  {}", t("Es wird nur der Text gezeigt.", "Only the text is shown.")) } else { String::new() };
-            muted(ui, format!("{}{only}", t("Abgeschottet geöffnet: ohne Internet, ohne Zugriff auf deine Dateien.", "Opened locked in: no internet, no access to your files.")));
+            if w.wait.is_none() && w.pages.is_empty() && w.text.is_none() {
+                muted(ui, t("Die Datei wurde nicht geöffnet.", "The file was not opened."));
+            } else {
+                muted(ui, format!("{}{only}", t("Abgeschottet geöffnet: ohne Internet, ohne Zugriff auf deine Dateien.", "Opened locked in: no internet, no access to your files.")));
+            }
         });
         if more && w.pages.len() < w.total && w.wait.is_none() {
             w.load(ui.ctx());

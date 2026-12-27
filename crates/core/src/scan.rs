@@ -6,7 +6,9 @@
 use crate::safety::extension;
 use crate::{t, zip};
 use serde::{Deserialize, Serialize};
+#[cfg(unix)]
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::time::Duration;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Default)]
@@ -311,14 +313,19 @@ fn pdf(d: &[u8], r: &mut Vec<Why>) {
     }
 }
 
+#[cfg(unix)]
 const CLAM: &[&str] = &["/run/clamd.scan/clamd.sock", "/run/clamav/clamd.ctl", "/var/run/clamav/clamd.ctl", "/run/clamav/clamd.sock", "/run/clamd/clamd.sock"];
 
 /// Asks the virus scanner of this computer. Nothing if none is running,
 /// otherwise the name of what was found or an empty text.
 pub fn clam(d: &[u8]) -> Option<String> {
+    #[cfg(windows)]
+    return crate::win::scan(d);
+    #[cfg(unix)]
     CLAM.iter().find_map(|p| ask(std::path::Path::new(p), d))
 }
 
+#[cfg(unix)]
 fn ask(p: &std::path::Path, d: &[u8]) -> Option<String> {
     let mut s = std::os::unix::net::UnixStream::connect(p).ok()?;
     s.set_read_timeout(Some(Duration::from_secs(60))).ok()?;
@@ -405,6 +412,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn asks_the_virus_scanner() {
         let p = std::env::temp_dir().join(format!("clam-{}", std::process::id()));
         let _ = std::fs::remove_file(&p);

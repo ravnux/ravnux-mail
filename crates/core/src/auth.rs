@@ -34,10 +34,27 @@ pub struct Checker {
     strict: Arc<Mutex<HashMap<String, bool>>>,
 }
 
+/// The DNS servers of this computer.
+#[cfg(unix)]
+fn resolver() -> Option<MessageAuthenticator> {
+    MessageAuthenticator::new_system_conf().ok()
+}
+
+/// The DNS servers of all networks that are connected.
+#[cfg(windows)]
+fn resolver() -> Option<MessageAuthenticator> {
+    use hickory_resolver::config::{NameServerConfig, ResolverConfig, ResolverOpts};
+    let l: Vec<_> = crate::win::dns_servers().into_iter().map(NameServerConfig::udp_and_tcp).collect();
+    if l.is_empty() {
+        return None;
+    }
+    MessageAuthenticator::new(ResolverConfig::from_parts(None, Vec::new(), l), ResolverOpts::default()).ok()
+}
+
 impl Checker {
     pub fn new() -> Self {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
-        let dns = rt.block_on(async { MessageAuthenticator::new_system_conf().ok().map(Arc::new) });
+        let dns = rt.block_on(async { resolver().map(Arc::new) });
         Checker { rt, dns, strict: Default::default() }
     }
 

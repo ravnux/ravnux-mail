@@ -1,4 +1,5 @@
-//! Encrypted files below ~/.local/share/ravnux-mail.
+//! Encrypted files below ~/.local/share/ravnux-mail, or below
+//! %LOCALAPPDATA%\RAVNUX Mail on Windows.
 
 use crate::compose::Draft;
 use crate::message::Entry;
@@ -10,8 +11,6 @@ use base64::prelude::*;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Write;
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::PathBuf;
 use zeroize::Zeroizing;
 
@@ -218,6 +217,12 @@ pub struct Store {
     _guard: std::fs::File,
 }
 
+#[cfg(windows)]
+pub fn base() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| util::home().join("AppData\\Local")).join("RAVNUX Mail")
+}
+
+#[cfg(unix)]
 pub fn base() -> PathBuf {
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| util::home().join(".local/share")).join("ravnux-mail")
 }
@@ -227,15 +232,30 @@ fn io(e: std::io::Error) -> String {
 }
 
 fn mkdir(p: &std::path::Path) -> Res<()> {
-    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(p).map_err(io)
+    #[allow(unused_mut)]
+    let mut d = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut d, 0o700);
+    d.recursive(true).create(p).map_err(io)
 }
 
 /// Writes to a new file first, so a crash never leaves half a file behind.
 fn write(p: &std::path::Path, data: &[u8]) -> Res<()> {
     let tmp = p.with_extension("new");
-    let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).custom_flags(libc::O_NOFOLLOW).open(&tmp).map_err(io)?;
+    let mut f = util::private().write(true).create(true).truncate(true).open(&tmp).map_err(io)?;
     f.write_all(data).and_then(|_| f.sync_data()).map_err(io)?;
-    std::fs::rename(&tmp, p).map_err(io)
+    drop(f);
+    // Virus scanners on Windows hold new files for a moment.
+    let mut tries = if cfg!(windows) { 20 } else { 0 };
+    loop {
+        match std::fs::rename(&tmp, p) {
+            Err(e) if tries > 0 && e.kind() == std::io::ErrorKind::PermissionDenied => {
+                tries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            r => return r.map_err(io),
+        }
+    }
 }
 
 fn read_lock() -> Option<Lock> {
@@ -257,11 +277,8 @@ pub fn running() -> &'static str {
 fn guard() -> Res<std::fs::File> {
     let dir = base();
     mkdir(&dir)?;
-    let f = std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(dir.join("lock")).map_err(io)?;
-    // SAFETY: the descriptor belongs to the open file above.
-    if unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err(running().into());
-    }
+    let f = util::private().write(true).create(true).truncate(false).open(dir.join("lock")).map_err(io)?;
+    f.try_lock().map_err(|_| running())?;
     Ok(f)
 }
 
@@ -466,16 +483,48 @@ pub fn save_lang(l: crate::Lang) {
     }
 }
 
+#[cfg(windows)]
+mod login {
+    use crate::{win, Res};
+
+    const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const NAME: &str = "RAVNUX Mail";
+
+    pub fn at_login() -> bool {
+        win::reg_read(RUN, NAME).is_some()
+    }
+
+    /// Starts `exe` whenever the user signs in.
+    pub fn start_at_login(exe: &std::path::Path) -> Res<()> {
+        win::reg_text(RUN, NAME, &format!("\"{}\" --background", exe.display()))
+    }
+
+    pub fn set_at_login(on: bool) -> Res<()> {
+        if on {
+            start_at_login(&std::env::current_exe().map_err(super::io)?)
+        } else {
+            win::reg_delete(RUN, NAME);
+            Ok(())
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use login::{at_login, set_at_login, start_at_login};
+
+#[cfg(unix)]
 fn login_file() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| util::home().join(".config")).join("autostart/ravnux-mail.desktop")
 }
 
 /// Whether the program starts together with the desktop.
+#[cfg(unix)]
 pub fn at_login() -> bool {
     std::fs::read_to_string(login_file()).is_ok_and(|s| !s.lines().any(|l| l.trim() == "Hidden=true"))
 }
 
 /// A path the way it has to be written in a desktop file.
+#[cfg(unix)]
 fn exec(p: &str) -> String {
     let q: String = p.chars().flat_map(|c| match c {
         '"' | '`' | '$' | '\\' => vec!['\\', '\\', c],
@@ -485,6 +534,7 @@ fn exec(p: &str) -> String {
     format!("\"{q}\"")
 }
 
+#[cfg(unix)]
 pub fn set_at_login(on: bool) -> Res<()> {
     let f = login_file();
     if !on {
@@ -510,7 +560,7 @@ pub fn new_id() -> String {
     vault::random::<8>().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     #[test]
     fn paths_in_desktop_files() {

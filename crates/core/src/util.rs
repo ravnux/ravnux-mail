@@ -52,6 +52,16 @@ struct Local {
     yday: i32,
 }
 
+#[cfg(windows)]
+fn local(ts: i64) -> Local {
+    let [year, month, day, week, hour, min] = crate::win::local(ts).unwrap_or([1970, 0, 1, 4, 0, 0]);
+    let leap = i32::from(year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) && month > 1);
+    let month = month.clamp(0, 11) as usize;
+    let yday = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][month] + leap + day - 1;
+    Local { year, month, day, week: week.clamp(0, 6) as usize, hour, min, yday }
+}
+
+#[cfg(unix)]
 fn local(ts: i64) -> Local {
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
     let time = ts as libc::time_t;
@@ -113,10 +123,16 @@ pub fn size(b: usize) -> String {
 }
 
 pub fn home() -> PathBuf {
-    std::env::var_os("HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| "/nonexistent".into())
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| "/nonexistent".into())
 }
 
 /// The user's download folder as configured on the desktop.
+#[cfg(windows)]
+pub fn downloads() -> PathBuf {
+    crate::win::folder(crate::win::Dir::Downloads).filter(|p| p.is_dir()).unwrap_or_else(home)
+}
+
+#[cfg(unix)]
 pub fn downloads() -> PathBuf {
     let conf = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| home().join(".config"));
     let set = std::fs::read_to_string(conf.join("user-dirs.dirs")).ok().and_then(|s| {
@@ -138,6 +154,9 @@ pub fn file_name(raw: &str) -> String {
     if s.is_empty() {
         return "attachment".into();
     }
+    // Names that Windows takes for devices.
+    let stem = s.split('.').next().unwrap_or_default().trim_end().to_ascii_uppercase();
+    let s = if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || stem.len() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) && stem.ends_with(|c: char| c.is_ascii_digit()) { format!("_{s}") } else { s };
     if s.chars().count() <= 120 {
         return s;
     }
@@ -154,9 +173,21 @@ pub fn save_download(name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
     Ok(p)
 }
 
+/// New files belong to the user alone. On Windows the folders of the user
+/// take care of that.
+pub fn private() -> std::fs::OpenOptions {
+    #[allow(unused_mut)]
+    let mut o = std::fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    o
+}
+
 /// An empty new file in the folder for downloads.
 pub fn new_download(name: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
-    use std::os::unix::fs::OpenOptionsExt;
     let dir = downloads();
     let name = file_name(name);
     let (stem, ext) = match name.rsplit_once('.') {
@@ -165,8 +196,12 @@ pub fn new_download(name: &str) -> std::io::Result<(std::fs::File, PathBuf)> {
     };
     for n in 1..1000 {
         let p = dir.join(if n == 1 { name.clone() } else { format!("{stem} ({n}){ext}") });
-        match std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&p) {
-            Ok(f) => return Ok((f, p)),
+        match private().write(true).create_new(true).open(&p) {
+            Ok(f) => {
+                #[cfg(windows)]
+                crate::win::from_internet(&p);
+                return Ok((f, p));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(e) => return Err(e),
         }
@@ -180,6 +215,9 @@ pub fn open_link(url: &str) -> bool {
     if !matches!(u.scheme(), "http" | "https") {
         return false;
     }
+    #[cfg(windows)]
+    return crate::win::open(u.as_str());
+    #[cfg(unix)]
     match std::process::Command::new("xdg-open").arg(u.as_str()).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn() {
         Ok(mut c) => {
             std::thread::spawn(move || c.wait());
@@ -192,6 +230,9 @@ pub fn open_link(url: &str) -> bool {
 /// Keeps passwords and keys out of crash dumps and away from other programs
 /// of the same user.
 pub fn harden() {
+    #[cfg(windows)]
+    crate::win::harden();
+    #[cfg(unix)]
     // SAFETY: plain system calls without pointers to freed memory.
     unsafe {
         libc::prctl(libc::PR_SET_DUMPABLE, 0, 0, 0, 0);
@@ -212,6 +253,7 @@ mod tests {
         // A direction mark that would display "exe.pdf" is removed.
         assert_eq!(file_name("bill\u{202e}fdp.exe"), "billfdp.exe");
         assert_eq!(file_name("..."), "attachment");
+        assert_eq!((file_name("con.txt").as_str(), file_name("LPT1").as_str(), file_name("console.txt").as_str()), ("_con.txt", "_LPT1", "console.txt"));
         assert!(file_name(&"a".repeat(400)).len() < 130);
     }
 

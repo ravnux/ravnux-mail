@@ -2,7 +2,7 @@
 //!
 //! The work is done by a second copy of this program that is locked in: it
 //! gets the file through a pipe, and before it looks at a single byte the
-//! kernel takes away its right to open files, start programs or use the
+//! system takes away its right to open files, start programs or use the
 //! network. A hostile file can at most spoil its own picture.
 
 use crate::picture::{self, Pic};
@@ -10,6 +10,7 @@ use crate::safety::extension;
 use crate::scan::{self, Real};
 use crate::{t, util, zip, Res};
 use std::io::{Read, Write};
+#[cfg(unix)]
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -60,8 +61,27 @@ pub fn possible(name: &str, kind: &str, d: &[u8]) -> bool {
 pub fn show(name: &str, kind: &str, d: &[u8], from: usize) -> Res<Shown> {
     let no = || t("Diese Datei lässt sich nicht anzeigen.", "This file cannot be shown.").to_owned();
     let way = way(name, kind, d).filter(|_| d.len() <= MAX_FILE).ok_or_else(no)?;
-    let mut c = Command::new("/proc/self/exe").args([FLAG, &format!("{way:?}"), &from.to_string()]).env_clear().current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e| e.to_string())?;
-    let (Some(mut i), Some(o)) = (c.stdin.take(), c.stdout.take()) else { return Err(no()) };
+    let (way, from) = (format!("{way:?}"), from.to_string());
+    let b = run(&[FLAG, &way, &from], d).map_err(|e| t("Der abgeschottete Betrachter antwortet nicht ({}). Zu deiner Sicherheit bleibt die Datei geschlossen.", "The locked-in viewer does not answer ({}). For your safety the file stays closed.").replace("{}", &e))?;
+    unpack(&b).ok_or_else(no)
+}
+
+/// Runs the locked-in copy and returns its answer.
+#[cfg(windows)]
+fn run(args: &[&str], d: &[u8]) -> Result<Vec<u8>, String> {
+    crate::win::locked_copy(args, d, MAX_ANSWER, Duration::from_secs(30))
+}
+
+#[cfg(unix)]
+fn run(args: &[&str], d: &[u8]) -> Result<Vec<u8>, String> {
+    // Without an answer there is nothing to show in this file.
+    Ok(copy(args, d).unwrap_or_default())
+}
+
+#[cfg(unix)]
+fn copy(args: &[&str], d: &[u8]) -> Option<Vec<u8>> {
+    let mut c = Command::new("/proc/self/exe").args(args).env_clear().current_dir("/").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
+    let (mut i, o) = (c.stdin.take()?, c.stdout.take()?);
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut b = Vec::new();
@@ -74,7 +94,7 @@ pub fn show(name: &str, kind: &str, d: &[u8], from: usize) -> Res<Shown> {
     let r = if sent.is_ok() { rx.recv_timeout(Duration::from_secs(30)).ok().and_then(Result::ok) } else { None };
     let _ = c.kill();
     let ok = c.wait().is_ok();
-    r.filter(|_| ok).and_then(|b| unpack(&b)).ok_or_else(no)
+    r.filter(|_| ok)
 }
 
 fn pack(s: &Shown) -> Vec<u8> {
@@ -161,7 +181,7 @@ pub fn child(args: &[String]) -> i32 {
 }
 
 /// Gives up every right that is not needed for calculating and answering.
-#[cfg(target_arch = "x86_64")]
+#[cfg(all(unix, target_arch = "x86_64"))]
 fn lock_in() -> bool {
     use libc::*;
     const ARCH: u32 = 0xc000_003e;
@@ -186,9 +206,16 @@ fn lock_in() -> bool {
         && unsafe { prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0 && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER as c_ulong, &p as *const sock_fprog) == 0 }
 }
 
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(all(unix, not(target_arch = "x86_64")))]
 fn lock_in() -> bool {
     false
+}
+
+/// Windows has taken the rights away before the copy started, so there is
+/// only a check that this is true.
+#[cfg(windows)]
+fn lock_in() -> bool {
+    crate::win::is_locked()
 }
 
 fn pdf(d: Vec<u8>, from: usize) -> Option<Shown> {
@@ -366,6 +393,7 @@ mod tests {
 
     /// Runs in a copy of the test program, see below.
     #[test]
+    #[cfg(unix)]
     #[ignore = "started by locked_in"]
     fn locked_in_copy() {
         assert!(lock_in());
@@ -381,6 +409,44 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn locked_in() {
+        let dir = std::env::temp_dir();
+        let victim = dir.join(format!("victim-{}", std::process::id()));
+        std::fs::write(&victim, "x").unwrap();
+        let v = victim.display().to_string();
+        for what in ["nothing", "open", "net", "listen", "run", "delete", "write", "registry"] {
+            let b = crate::win::locked_copy(&["preview::tests::locked_in_copy", "--exact", "--ignored", "--nocapture", "--test-threads=1"], format!("{what}\n{v}").as_bytes(), 100_000, Duration::from_secs(30)).unwrap();
+            let s = String::from_utf8_lossy(&b).into_owned();
+            assert!(s.contains("LOCKED") && s.contains("REFUSED") && !s.contains("DONE"), "{what}: {s}");
+        }
+        assert!(victim.exists());
+        std::fs::remove_file(victim).unwrap();
+    }
+
+    #[test]
+    #[ignore = "started by locked_in"]
+    #[cfg(windows)]
+    fn locked_in_copy() {
+        let mut s = String::new();
+        std::io::stdin().read_to_string(&mut s).unwrap();
+        let (what, victim) = s.split_once('\n').unwrap();
+        println!("{}", if lock_in() { "LOCKED" } else { "OPEN" });
+        let done = match what {
+            "open" => std::fs::read(victim).is_ok(),
+            "net" => std::net::TcpStream::connect_timeout(&"1.1.1.1:443".parse().unwrap(), Duration::from_secs(4)).is_ok(),
+            "listen" => std::net::TcpListener::bind("0.0.0.0:0").is_ok(),
+            "run" => std::process::Command::new("cmd.exe").arg("/c").arg("exit").status().is_ok(),
+            "delete" => std::fs::remove_file(victim).is_ok(),
+            "write" => std::fs::write(format!("{victim}.new"), "x").is_ok(),
+            "registry" => crate::win::reg_text("Software\\RAVNUX Test", "x", "y").is_ok(),
+            _ => false,
+        };
+        println!("{}", if done { "DONE" } else { "REFUSED" });
+    }
+
+    #[test]
+    #[cfg(unix)]
     fn locked_in() {
         let victim = std::env::temp_dir().join(format!("victim-{}", std::process::id()));
         std::fs::write(&victim, "x").unwrap();

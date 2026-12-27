@@ -1,6 +1,6 @@
 <p align="center"><img src="assets/icon.png" width="128" alt="RAVNUX Mail logo"></p>
 <h1 align="center">RAVNUX Mail</h1>
-<p align="center"><b>📬 The mail program for Linux that puts safety first.</b><br>
+<p align="center"><b>📬 The mail program for Windows and Linux that puts safety first.</b><br>
 Encrypted on your disk, warns about phishing, checks every attachment. No ads, no statistics.</p>
 
 <p align="center">
@@ -50,37 +50,72 @@ Encrypted on your disk, warns about phishing, checks every attachment. No ads, n
 
 ## 🚀 Installation
 
-**Step 1:** Download the file for your system from the [latest release](https://github.com/ravnux/ravnux-mail/releases/latest).
+Download the file for your system from the [latest release](https://github.com/ravnux/ravnux-mail/releases/latest):
 
-**Step 2:** Open a terminal in your download folder and run the command for your distribution.
+| System | File |
+|---|---|
+| 🪟 **Windows 10 and 11, 64 bit** (almost every PC) | `RAVNUX-Mail-Setup-0.8.0-x64.exe` |
+| 🪟 **Windows 10, 32 bit** | `RAVNUX-Mail-Setup-0.8.0-x86.exe` |
+| 🐧 **Fedora, openSUSE** | `ravnux-mail-0.8.0-1.x86_64.rpm` |
+| 🐧 **Debian, Ubuntu, Linux Mint, Pop!_OS** | `ravnux-mail_0.8.0_amd64.deb` |
+| 🐧 **Arch, Void and all others** | `ravnux-mail-0.8.0-linux-x86_64.tar.gz` |
+
+## 🪟 Windows
+
+| Choose your language and install | Ready |
+|---|---|
+| ![The installer](docs/windows-setup.png) | ![Finished](docs/windows-ready.png) |
+
+1. Double-click `RAVNUX-Mail-Setup-0.8.0-x64.exe`.
+2. Windows may show a blue window, because the program is new and not signed yet. Compare the checksum if you like (see below), then click **More info → Run anyway**.
+3. Choose your language and click **Install**. No administrator is needed.
+4. Click **Start now**. 🎉
+
+**Update:** Start the new setup file, it replaces the old version. Your messages and accounts stay.
+
+**Without installing:** Unpack `ravnux-mail-0.8.0-windows-x64.zip` and start `ravnux-mail.exe`.
+
+**Uninstall:** Windows Settings → Apps → RAVNUX Mail → Uninstall. You decide whether your messages and accounts are removed too.
+
+**Check the file (optional):** Run this in PowerShell and compare the result with `SHA256SUMS`:
+
+```powershell
+Get-FileHash .\RAVNUX-Mail-Setup-0.8.0-x64.exe
+```
+
+💡 Not sure whether you have 64 or 32 bit? Windows Settings → System → About → System type.
+
+## 🐧 Linux
+
+Open a terminal in your download folder and run the command for your distribution.
 
 ### 🔵 Fedora
 
 ```sh
-sudo dnf install ./ravnux-mail-0.7.0-1.x86_64.rpm
+sudo dnf install ./ravnux-mail-0.8.0-1.x86_64.rpm
 ```
 
 ### 🟢 openSUSE
 
 ```sh
-sudo zypper install --allow-unsigned-rpm ./ravnux-mail-0.7.0-1.x86_64.rpm
+sudo zypper install --allow-unsigned-rpm ./ravnux-mail-0.8.0-1.x86_64.rpm
 ```
 
 ### 🟠 Debian, Ubuntu, Linux Mint, Pop!_OS
 
 ```sh
-sudo apt install ./ravnux-mail_0.7.0_amd64.deb
+sudo apt install ./ravnux-mail_0.8.0_amd64.deb
 ```
 
 ### ⚫ Arch, Void and all others
 
 ```sh
-tar xf ravnux-mail-0.7.0-linux-x86_64.tar.gz
-cd ravnux-mail-0.7.0-linux-x86_64
+tar xf ravnux-mail-0.8.0-linux-x86_64.tar.gz
+cd ravnux-mail-0.8.0-linux-x86_64
 sudo ./install.sh
 ```
 
-**Step 3:** Start **RAVNUX Mail** from your application menu. 🎉
+Then start **RAVNUX Mail** from your application menu. 🎉
 
 💡 Prefer not to install it? Unpack the archive and start `./ravnux-mail`.
 
@@ -109,7 +144,7 @@ Your messages stay in `~/.local/share/ravnux-mail` until you delete that folder.
 2. Enter your name, mail address and password. The servers are filled in for you.
 3. Click **Connect account**. Your messages are loaded and stored encrypted.
 
-💡 Closing the window keeps RAVNUX Mail running, so you hear about new mail. A symbol in the panel brings it back (on GNOME this needs the AppIndicator extension, or just start RAVNUX Mail again). Quit with **Ctrl Q**, or change this under **Settings → Notifications**. There you can also let it start with the computer.
+💡 Closing the window keeps RAVNUX Mail running, so you hear about new mail. A symbol in the taskbar or panel brings it back (on GNOME this needs the AppIndicator extension, or just start RAVNUX Mail again). Quit with **Ctrl Q**, or change this under **Settings → Notifications**. There you can also let it start with the computer.
 
 **Some providers need one step first:**
 
@@ -136,14 +171,18 @@ RAVNUX Mail talks to your mail servers, to the DNS for checking senders and, if 
 
 ## 📋 Requirements
 
-64-bit PC (x86_64), glibc 2.17 or newer, OpenGL or OpenGL ES, X11 or Wayland. A keyring (GNOME Keyring, KWallet, KeePassXC) is used when there is one, otherwise you choose a password. If the virus scanner ClamAV is running, it checks attachments too.
+| | |
+|---|---|
+| 🪟 **Windows** | Windows 10 or 11, 64 or 32 bit. The key is kept in the Windows Credential Manager or you choose a password. The virus scanner of Windows checks attachments too. |
+| 🐧 **Linux** | 64-bit PC (x86_64), glibc 2.17 or newer, OpenGL or OpenGL ES, X11 or Wayland. A keyring (GNOME Keyring, KWallet, KeePassXC) is used when there is one, otherwise you choose a password. If the virus scanner ClamAV is running, it checks attachments too. |
 
 ## 🛠️ Build it yourself
 
 ```sh
 cargo build --release        # for your own system
 cargo test
-sh packaging/build.sh        # all packages, see the first lines of the file for what it needs
+sh packaging/build.sh        # Linux packages
+sh packaging/build-windows.sh # Windows packages, built on Linux
 ```
 
 ## 🙏 Third-party parts

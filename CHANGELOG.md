@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.0
+
+- New: RAVNUX Mail for Windows 10 and 11, 64 and 32 bit
+- Installer in ten languages, no administrator needed, also updates and removes the program
+- ZIP file for Windows to use without installing
+- On Windows the key is kept in the Credential Manager and attachments are also checked by the virus scanner of Windows
+- The viewer says why when it cannot be locked in, instead of only refusing the file
+
 ## 0.7.0
 
 - Runs on in the background when the window is closed, with a symbol in the panel that shows unread mail
