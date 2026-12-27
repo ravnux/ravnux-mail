@@ -203,6 +203,24 @@ fn accounts(app: &mut App, ui: &mut Ui, s: &Snap) {
         }
     });
     ui.add_space(24.0);
+    if !old.microsoft.is_empty() {
+        h2(ui, t("Anmeldung bei Microsoft", "Sign-in at Microsoft"));
+        muted(ui, t("Nötig, wenn du dein Passwort geändert oder den Zugriff entzogen hast. Dein Browser öffnet dafür die Seite von Microsoft.", "Needed if you changed your password or withdrew the access. Your browser opens the page of Microsoft for this."));
+        ui.add_space(6.0);
+        if s.waiting {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                muted(ui, t("Warte auf die Anmeldung in deinem Browser …", "Waiting for the sign-in in your browser …"));
+                if quiet(ui, icons::CLOSE, t("Anmeldung abbrechen", "Cancel sign-in")).clicked() {
+                    app.engine.send(Cmd::Leave);
+                }
+            });
+        } else if plain(ui, icons::REFRESH, t("Neu anmelden", "Sign in again")).clicked() {
+            app.engine.send(Cmd::Renew(e.id.clone()));
+        }
+        app.prefs.edit = Some(e);
+        return;
+    }
     h2(ui, t("Passwort geändert?", "Password changed?"));
     muted(ui, t("Das neue Passwort wird erst gespeichert, wenn der Server es annimmt.", "The new password is stored only after the server accepts it."));
     ui.add_space(6.0);

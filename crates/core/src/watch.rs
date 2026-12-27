@@ -2,7 +2,6 @@
 //! One quiet connection for the inbox of each account.
 
 use crate::engine::{lock, Cmd, Shared, Slot};
-use crate::imap::Imap;
 use crate::store::{Account, Role};
 use crate::Res;
 use std::collections::HashMap;
@@ -63,10 +62,7 @@ fn hold(a: &Account, s: &Arc<Mutex<Shared>>, slot: &Slot, tx: &Tx<Cmd>, stop: &A
     let inbox = lock(s).folders.get(&a.id).and_then(|l| l.iter().find(|f| f.role == Role::Inbox)).map(|f| (f.raw.clone(), f.dir.clone()));
     let Some((raw, dir)) = inbox else { return Err("inbox".into()) };
     let store = lock(slot).clone().ok_or("store")?;
-    let pass = store.password(&a.id)?;
-    let mut c = Imap::connect(&a.host, a.port)?;
-    c.login(a.login(), &pass)?;
-    drop(pass);
+    let mut c = crate::oauth::enter(&store, a)?;
     if !c.can_wait() {
         c.logout();
         return Ok(false);

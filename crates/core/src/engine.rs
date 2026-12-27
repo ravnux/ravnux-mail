@@ -6,6 +6,7 @@ use crate::compose::Draft;
 use crate::desk::{self, Desk, Job};
 use crate::discover::{self, Found};
 use crate::imap::{self, Imap};
+use crate::oauth::{self, Key as Access, Tokens};
 use crate::net::Security;
 use crate::message::{self, Entry, View};
 use crate::moves::{self, Mover, Op, What};
@@ -14,6 +15,7 @@ use crate::safety::Risk;
 use crate::store::{self, Account, Config, Folder, Index, Role, Settings, Store};
 use crate::{notify, t, update, util, Res};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender as Tx};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -30,6 +32,14 @@ pub enum Cmd {
     Create(Option<Zeroizing<String>>),
     Find(String),
     Add { label: String, email: String, host: String, port: u16, user: String, smtp: Option<String>, name: String, pass: Zeroizing<String> },
+    /// Signs in on the page of Microsoft: label, address, name, number, settings.
+    Microsoft { label: String, email: String, name: String, number: String, found: Found },
+    /// The same once more for an existing account.
+    Renew(String),
+    /// Answer of the browser, and whether the account is new.
+    Signed(Box<Account>, bool, Res<Tokens>),
+    /// Stops waiting for the browser.
+    Leave,
     Remove(String),
     Sync,
     Folder(String, String),
@@ -105,6 +115,8 @@ pub struct Shared {
     pub progress: (u8, String),
     pub busy: bool,
     pub hint: Option<String>,
+    /// The browser shows the page for signing in.
+    pub waiting: bool,
     pub keyring: bool,
     pub accounts: Vec<Account>,
     pub settings: Settings,
@@ -148,6 +160,7 @@ impl Default for Shared {
             progress: (0, String::new()),
             busy: false,
             hint: None,
+            waiting: false,
             keyring: false,
             accounts: Vec::new(),
             settings: Settings::default(),
@@ -213,7 +226,7 @@ impl Engine {
         {
             let (s, w, k, d) = (shared.clone(), wake.clone(), slot.clone(), desk.clone());
             let (me, n) = (tx.clone(), net.clone());
-            std::thread::spawn(move || Worker { me, net: n, s, wake: w, slot: k, desk: d, store: None, conf: Config::default(), dns: Checker::default(), looked: None, watch: Default::default() }.run(rx));
+            std::thread::spawn(move || Worker { me, net: n, s, wake: w, slot: k, desk: d, store: None, conf: Config::default(), dns: Checker::default(), looked: None, watch: Default::default(), stop: Default::default() }.run(rx));
         }
         {
             let (s, w, tx) = (shared.clone(), wake.clone(), tx.clone());
@@ -351,6 +364,14 @@ fn reader(s: Arc<Mutex<Shared>>, wake: Wake, slot: Slot, rx: Receiver<Key>, tx: 
     }
 }
 
+fn twice() -> String {
+    t("Dieses Konto gibt es schon.", "This account already exists.").into()
+}
+
+fn blank(label: String, email: String, (host, port): (String, u16), user: String, smtp: Option<String>, name: &str) -> Account {
+    Account { id: store::new_id(), label, email, host, port, user, smtp, name: util::cut(&util::clean(name), 80), reply_to: String::new(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new(), microsoft: String::new() }
+}
+
 struct Worker {
     me: Tx<Cmd>,
     net: Arc<Mutex<()>>,
@@ -364,6 +385,8 @@ struct Worker {
     /// Last try to look for a new version since the start.
     looked: Option<Instant>,
     watch: crate::watch::Watch,
+    /// Ends the wait for the browser.
+    stop: Arc<AtomicBool>,
 }
 
 fn role(raw: &str, flags: &[String]) -> Role {
@@ -465,12 +488,48 @@ impl Worker {
             }
             Cmd::Add { label, email, host, port, user, smtp, name, pass } => {
                 self.put(|s| s.setup = Setup::Busy(t("Melde mich an …", "Signing in …").into()));
-                match self.add(Account { id: store::new_id(), label, email, host, port, user, smtp, name: util::cut(&util::clean(&name), 80), reply_to: String::new(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new() }, &pass) {
-                    Ok(id) => {
-                        self.put(|s| s.setup = Setup::Done);
-                        self.sync(&id);
+                let r = self.add(blank(label, email, (host, port), user, smtp, &name), &Access::Password(pass.clone()), |s, a| s.save_password(&a.id, &a.email, &pass));
+                self.added(r);
+            }
+            Cmd::Microsoft { label, email, name, number, found } => {
+                if self.conf.accounts.iter().any(|x| x.email.eq_ignore_ascii_case(&email)) {
+                    self.put(|s| s.setup = Setup::Failed(twice()));
+                    return;
+                }
+                let mut a = blank(label, email, (found.host, found.port), String::new(), found.smtp, &name);
+                a.microsoft = number;
+                self.browser(a, true);
+            }
+            Cmd::Renew(id) => {
+                if let Some(a) = self.conf.accounts.iter().find(|a| a.id == id && !a.microsoft.is_empty()).cloned() {
+                    self.browser(a, false);
+                }
+            }
+            Cmd::Leave => {
+                self.stop.store(true, Ordering::Relaxed);
+                self.put(|s| (s.setup, s.waiting) = (Setup::Idle, false));
+            }
+            Cmd::Signed(a, new, r) => {
+                self.put(|s| s.waiting = false);
+                match r {
+                    // Given up on purpose.
+                    Err(e) if e.is_empty() => {}
+                    r if new => {
+                        self.put(|s| s.setup = Setup::Busy(t("Melde mich an …", "Signing in …").into()));
+                        let r = r.and_then(|k| self.add(*a, &k.key(), |s, a| oauth::keep(s, &a.id, &k)));
+                        self.added(r);
                     }
-                    Err(e) => self.put(|s| s.setup = Setup::Failed(e)),
+                    r => {
+                        let r = r.and_then(|k| {
+                            oauth::enter_with(&a, &k.key())?.logout();
+                            oauth::keep(self.store.as_deref().ok_or("store")?, &a.id, &k)
+                        });
+                        let ok = r.is_ok();
+                        self.put(|s| s.hint = Some(r.err().unwrap_or_else(|| t("Du bist wieder angemeldet.", "You are signed in again.").into())));
+                        if ok {
+                            self.sync(&a.id);
+                        }
+                    }
                 }
             }
             Cmd::Remove(id) => {
@@ -565,9 +624,7 @@ impl Worker {
                 // The new password is stored only after the server accepts it.
                 let r = (|| -> Res<()> {
                     let a = self.conf.accounts.iter().find(|a| a.id == id).ok_or("id")?;
-                    let mut c = Imap::connect(&a.host, a.port)?;
-                    c.login(a.login(), &pass)?;
-                    c.logout();
+                    oauth::enter_with(a, &Access::Password(pass.clone()))?.logout();
                     self.store.as_ref().ok_or("store")?.save_password(&a.id, &a.email, &pass)
                 })();
                 let ok = r.is_ok();
@@ -825,16 +882,44 @@ impl Worker {
         self.sync_all();
     }
 
-    fn add(&mut self, mut a: Account, pass: &str) -> Res<String> {
+    /// Waits for the browser on the side, so mail keeps coming in meanwhile.
+    fn browser(&mut self, a: Account, new: bool) {
+        self.stop.store(true, Ordering::Relaxed);
+        self.stop = Default::default();
+        self.put(|s| {
+            s.waiting = true;
+            if new {
+                s.setup = Setup::Busy(t("Warte auf die Anmeldung in deinem Browser …", "Waiting for the sign-in in your browser …").into());
+            }
+        });
+        let (stop, me) = (self.stop.clone(), self.me.clone());
+        std::thread::spawn(move || {
+            let r = oauth::sign_in(&a.microsoft, &a.email, &stop);
+            // A newer attempt or a cancelled one speaks for itself.
+            if !stop.load(Ordering::Relaxed) {
+                let _ = me.send(Cmd::Signed(Box::new(a), new, r));
+            }
+        });
+    }
+
+    fn added(&mut self, r: Res<String>) {
+        match r {
+            Ok(id) => {
+                self.put(|s| s.setup = Setup::Done);
+                self.sync(&id);
+            }
+            Err(e) => self.put(|s| s.setup = Setup::Failed(e)),
+        }
+    }
+
+    fn add(&mut self, mut a: Account, key: &Access, keep: impl FnOnce(&Store, &Account) -> Res<()>) -> Res<String> {
         let store = self.store.clone().ok_or("store")?;
         if self.conf.accounts.iter().any(|x| x.email.eq_ignore_ascii_case(&a.email)) {
-            return Err(t("Dieses Konto gibt es schon.", "This account already exists.").into());
+            return Err(twice());
         }
-        let mut c = Imap::connect(&a.host, a.port)?;
-        c.login(a.login(), pass)?;
-        c.logout();
+        oauth::enter_with(&a, key)?.logout();
         let id = a.id.clone();
-        store.save_password(&id, &a.email, pass)?;
+        keep(&store, &a)?;
         a.label = if a.label.trim().is_empty() { a.email.clone() } else { util::cut(&util::clean(&a.label), 40) };
         self.conf.accounts.push(a);
         if let Err(e) = store.save_config(&self.conf) {
@@ -873,9 +958,7 @@ impl Worker {
 
     fn fetch(&self, a: &Account, dir: Option<&str>) -> Res<Security> {
         let store = self.store.clone().ok_or("store")?;
-        let pass = store.password(&a.id)?;
-        let mut c = Imap::connect(&a.host, a.port)?;
-        c.login(a.login(), &pass)?;
+        let mut c = oauth::enter(&store, a)?;
         let security = c.security.clone();
         self.put(|s| s.status.entry(a.id.clone()).or_default().security = Some(security.clone()));
 

@@ -7,6 +7,7 @@
 //! is removed that the user did not choose. Every size is limited, because
 //! the answers come from outside.
 
+use crate::oauth::Key;
 use crate::{t, Res};
 use base64::prelude::*;
 use crate::net::{self, net, unclear, Security, Stream};
@@ -159,6 +160,7 @@ pub struct Meta {
 
 pub struct Imap {
     r: BufReader<Stream>,
+    host: String,
     tag: u32,
     /// Servers of NetEase only open folders for programs that say their name.
     named: bool,
@@ -176,7 +178,7 @@ pub struct Imap {
 impl Imap {
     pub fn connect(host: &str, port: u16) -> Res<Imap> {
         let (stream, security) = net::secure(host, net::tcp(host, port)?)?;
-        let mut c = Imap { r: BufReader::with_capacity(32 * 1024, stream), tag: 0, named: false, can_move: false, can_pick: false, can_wait: false, last: String::new(), security };
+        let mut c = Imap { r: BufReader::with_capacity(32 * 1024, stream), host: host.to_owned(), tag: 0, named: false, can_move: false, can_pick: false, can_wait: false, last: String::new(), security };
         let hello = read_answer(&mut c.r)?;
         if !hello.starts_with(b"* OK") {
             return Err(unclear());
@@ -225,8 +227,11 @@ impl Imap {
         self.finish(&tag, each)
     }
 
-    pub fn login(&mut self, user: &str, pass: &str) -> Res<()> {
-        self.sign_in(user, pass)?;
+    pub fn login(&mut self, user: &str, key: &Key) -> Res<()> {
+        match key {
+            Key::Password(p) => self.sign_in(user, p)?,
+            Key::Token(k) => self.show(user, k)?,
+        }
         if self.named {
             // A refusal does no harm, the folders then tell what is wrong.
             let _ = self.run("ID (\"name\" \"RAVNUX Mail\")", |_| Ok(()));
@@ -239,6 +244,25 @@ impl Imap {
         let has = |n: &str| all.split_whitespace().any(|w| w == n);
         (self.can_move, self.can_pick, self.can_wait) = (has("MOVE"), has("UIDPLUS"), has("IDLE"));
         Ok(())
+    }
+
+    /// Signs in with a permission instead of a password.
+    fn show(&mut self, user: &str, token: &str) -> Res<()> {
+        let proof = crate::oauth::proof(&self.host, user, token)?;
+        self.tag += 1;
+        let tag = format!("R{}", self.tag);
+        self.send(format!("{tag} AUTHENTICATE XOAUTH2").as_bytes())?;
+        loop {
+            let a = read_answer(&mut self.r)?;
+            if a.starts_with(b"+") {
+                break;
+            }
+            if !a.starts_with(b"* ") {
+                return Err(crate::oauth::refused(&crate::util::cut(&crate::util::clean(&String::from_utf8_lossy(&a)), 200)));
+            }
+        }
+        self.send(proof.as_bytes())?;
+        self.finish(&tag, |_| Ok(())).map_err(|e| crate::oauth::refused(&e))
     }
 
     fn sign_in(&mut self, user: &str, pass: &str) -> Res<()> {
@@ -642,7 +666,7 @@ mod tests {
         let to = "Vereine.Fu&AN8-ball";
         for fast in [true, false] {
             let mut c = Imap::connect("localhost", 9993).unwrap();
-            c.login("ich@example.org", "test pass\"w\u{f6}rt 1").unwrap();
+            c.login("ich@example.org", &Key::Password("test pass\"w\u{f6}rt 1".to_owned().into())).unwrap();
             assert!(c.can_move && c.can_pick);
             c.can_move = fast;
             let list = |c: &mut Imap, f: &str| {

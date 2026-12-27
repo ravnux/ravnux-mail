@@ -2,6 +2,7 @@
 //! of this computer is not revealed.
 
 use crate::net::{self, net, unclear, Stream};
+use crate::oauth::Key;
 use crate::util::{clean, cut};
 use crate::{t, Res};
 use base64::prelude::*;
@@ -126,7 +127,28 @@ fn stuffed(raw: &[u8]) -> Vec<u8> {
     out
 }
 
-pub fn deliver(at: &(String, u16, bool), user: &str, pass: &str, from: &str, to: &[String], raw: &[u8]) -> Result<(), Fail> {
+/// Signs in with a permission instead of a password.
+fn show(c: &mut Smtp, host: &str, user: &str, token: &str) -> Res<()> {
+    let line = Zeroizing::new(format!("AUTH XOAUTH2 {}", *crate::oauth::proof(host, user, token)?));
+    put(c.r.get_mut(), &line)?;
+    let (mut code, mut text) = answer(&mut c.r)?;
+    if code == 334 {
+        // Details of a refusal. An empty line asks for the final answer.
+        put(c.r.get_mut(), "")?;
+        (code, text) = answer(&mut c.r)?;
+    }
+    if code == 235 {
+        return Ok(());
+    }
+    let why = cut(&clean(&text), 200);
+    Err(if text.contains("5.7.139") {
+        format!("{} ({why})", t("Deine Firma oder Schule erlaubt anderen Programmen das Senden nicht. Der Administrator kann „Authentifiziertes SMTP“ für dein Postfach einschalten.", "Your company or school does not allow other programs to send. The administrator can switch on “Authenticated SMTP” for your mailbox."))
+    } else {
+        crate::oauth::refused(&why)
+    })
+}
+
+pub fn deliver(at: &(String, u16, bool), user: &str, key: &Key, from: &str, to: &[String], raw: &[u8]) -> Result<(), Fail> {
     if to.is_empty() || to.iter().map(String::as_str).chain([from]).any(|a| a.contains(['<', '>', '\r', '\n', ' ', '\0'])) {
         return Err(t("Eine Adresse ist ungültig.", "An address is not valid.").to_owned().into());
     }
@@ -138,11 +160,18 @@ pub fn deliver(at: &(String, u16, bool), user: &str, pass: &str, from: &str, to:
     }
     let wrong = |e: String| format!("{} ({e})", t("Anmeldung abgelehnt. Stimmen Adresse und Passwort?", "Login refused. Are address and password correct?"));
     let auth = caps.lines().find(|l| l.trim_start().starts_with("AUTH")).unwrap_or_default().to_owned();
-    if auth.contains("LOGIN") && !auth.contains("PLAIN") {
+    let pass = match key {
+        Key::Token(k) => {
+            show(&mut c, &at.0, user, k)?;
+            None
+        }
+        Key::Password(p) => Some(p.as_str()),
+    };
+    if let Some(pass) = pass.filter(|_| auth.contains("LOGIN") && !auth.contains("PLAIN")) {
         c.ask("AUTH LOGIN", 334)?;
         c.ask(&BASE64_STANDARD.encode(user), 334).map_err(wrong)?;
         c.ask(&Zeroizing::new(BASE64_STANDARD.encode(pass)), 235).map_err(wrong)?;
-    } else {
+    } else if let Some(pass) = pass {
         let secret = Zeroizing::new(BASE64_STANDARD.encode(Zeroizing::new(format!("\0{user}\0{pass}")).as_bytes()));
         c.ask(&Zeroizing::new(format!("AUTH PLAIN {}", *secret)), 235).map_err(wrong)?;
     }
@@ -171,6 +200,10 @@ pub fn deliver(at: &(String, u16, bool), user: &str, pass: &str, from: &str, to:
 mod tests {
     use super::*;
 
+    fn key(p: &str) -> Key {
+        Key::Password(p.to_owned().into())
+    }
+
     #[test]
     fn servers() {
         assert_eq!(server("Mail.gmx.net:465"), Some(("mail.gmx.net".into(), 465, false)));
@@ -198,7 +231,7 @@ mod tests {
     #[test]
     fn injection_is_refused() {
         let at = ("127.0.0.1".to_owned(), 1, false);
-        assert!(deliver(&at, "u", "p", "a@b.de", &["x@y.de>\r\nRCPT TO:<z@z.de".into()], b"").is_err_and(|f| f.text.contains("valid")));
+        assert!(deliver(&at, "u", &key("p"), "a@b.de", &["x@y.de>\r\nRCPT TO:<z@z.de".into()], b"").is_err_and(|f| f.text.contains("valid")));
     }
 
     /// Needs tests/testserver.py and SSL_CERT_FILE=DIR/ca.pem.
@@ -209,13 +242,13 @@ mod tests {
         for (port, starttls) in [(9465, false), (9587, true)] {
             let at = ("localhost".to_owned(), port, starttls);
             let to = vec!["a@example.com".to_owned()];
-            assert!(deliver(&at, me, pw, me, &to, b"Subject: x\r\n\r\n.dot\r\n").is_ok(), "{port}");
-            assert!(deliver(&at, me, "wrong", me, &to, b"x").is_err_and(|f| !f.unsure));
-            let e = deliver(&at, me, pw, me, &[to[0].clone(), "weg@example.com".into()], b"x").err().unwrap();
+            assert!(deliver(&at, me, &key(pw), me, &to, b"Subject: x\r\n\r\n.dot\r\n").is_ok(), "{port}");
+            assert!(deliver(&at, me, &key("wrong"), me, &to, b"x").is_err_and(|f| !f.unsure));
+            let e = deliver(&at, me, &key(pw), me, &[to[0].clone(), "weg@example.com".into()], b"x").err().unwrap();
             assert!(e.text.contains("weg@example.com") && !e.unsure);
         }
         // Without encryption nothing may happen, whatever the port says.
-        assert!(deliver(&("localhost".to_owned(), 9587, false), me, pw, me, &["a@example.com".into()], b"x").is_err());
-        assert!(deliver(&("127.0.0.1".to_owned(), 9465, false), me, pw, me, &["a@example.com".into()], b"x").is_err());
+        assert!(deliver(&("localhost".to_owned(), 9587, false), me, &key(pw), me, &["a@example.com".into()], b"x").is_err());
+        assert!(deliver(&("127.0.0.1".to_owned(), 9465, false), me, &key(pw), me, &["a@example.com".into()], b"x").is_err());
     }
 }

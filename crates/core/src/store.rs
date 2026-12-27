@@ -43,6 +43,10 @@ pub struct Account {
     pub sign_new: String,
     #[serde(default)]
     pub sign_answer: String,
+    /// Number of the registration at Microsoft. Empty for accounts that sign
+    /// in with a password.
+    #[serde(default)]
+    pub microsoft: String,
 }
 
 impl Account {
@@ -461,6 +465,17 @@ impl Store {
         let v = if self.keyring { secret::get(&format!("account-{account}"))? } else { self.take(&format!("{account}/login")).map(Zeroizing::new) };
         let v = v.ok_or_else(|| t("Das Passwort fehlt. Bitte das Konto neu hinzufügen.", "The password is missing. Please add the account again.").to_owned())?;
         String::from_utf8(v.to_vec()).map(Zeroizing::new).map_err(|_| "UTF-8".into())
+    }
+
+    /// The permission of Microsoft. It may be longer than the password store
+    /// of Windows allows, so it is always in the encrypted files.
+    pub fn token(&self, account: &str) -> Option<Zeroizing<String>> {
+        let v = Zeroizing::new(self.take(&format!("{account}/token"))?);
+        std::str::from_utf8(&v).ok().map(|s| Zeroizing::new(s.to_owned()))
+    }
+
+    pub fn save_token(&self, account: &str, token: &str) -> Res<()> {
+        self.put(&format!("{account}/token"), token.as_bytes())
     }
 
     pub fn save_password(&self, account: &str, email: &str, pass: &str) -> Res<()> {

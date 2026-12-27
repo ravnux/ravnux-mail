@@ -5,11 +5,21 @@ use std::io::{Read, Write};
 
 /// Fetches a page. Returns the status and the content.
 pub fn get(host: &str, path: &str, max: u64) -> Res<(u16, Vec<u8>)> {
+    talk(host, path, None, max)
+}
+
+/// Sends a filled-in form.
+pub fn post(host: &str, path: &str, form: &str, max: u64) -> Res<(u16, Vec<u8>)> {
+    talk(host, path, Some(form), max)
+}
+
+fn talk(host: &str, path: &str, form: Option<&str>, max: u64) -> Res<(u16, Vec<u8>)> {
     if host.bytes().chain(path.bytes()).any(|b| b <= b' ' || b >= 127) {
         return Err(net::unclear());
     }
     let (mut s, _) = net::secure(host, net::tcp(host, 443)?)?;
-    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: ravnux-mail\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n").as_bytes()).map_err(net::net)?;
+    let more = form.map(|f| format!("Content-Type: application/x-www-form-urlencoded\r\nContent-Length: {}\r\n", f.len())).unwrap_or_default();
+    s.write_all(format!("{} {path} HTTP/1.1\r\nHost: {host}\r\nUser-Agent: ravnux-mail\r\nAccept: */*\r\nAccept-Encoding: identity\r\n{more}Connection: close\r\n\r\n", if form.is_some() { "POST" } else { "GET" }).as_bytes()).and_then(|_| s.write_all(form.unwrap_or_default().as_bytes())).and_then(|_| s.flush()).map_err(net::net)?;
     let mut raw = Vec::new();
     // Some servers close without a farewell. The length is checked below.
     let r = s.take(max).read_to_end(&mut raw);

@@ -1,9 +1,9 @@
 //! Drafts and sending. Drafts are stored encrypted. A message waits a few
 //! seconds before it leaves, so it can be taken back.
 
+use crate::oauth;
 use crate::compose::{self, Attached, Draft};
 use crate::engine::{lock, Cmd, Shared, Slot, Wake};
-use crate::imap::Imap;
 use crate::store::{self, Account, Role, Store};
 use crate::pgp::{self, Keys, Signed};
 use crate::{discover, smtp, wkd, t, util, Res};
@@ -589,9 +589,7 @@ fn import(store: &Store, s: &Mutex<Shared>, id: &str, paths: &[PathBuf], engine:
     if all.is_empty() {
         return Err(t("In dieser Datei stehen keine Mails. Möglich sind EML und MBOX.", "This file contains no messages. EML and MBOX are possible.").into());
     }
-    let pass = store.password(id)?;
-    let mut c = Imap::connect(&a.host, a.port)?;
-    c.login(a.login(), &pass)?;
+    let mut c = oauth::enter(store, &a)?;
     let mut n = 0;
     for m in &all {
         let date = crate::message::arrived(m);
@@ -645,19 +643,18 @@ fn post(store: &Store, d: &Draft, a: &Account, sent: Option<String>, keys: Optio
     }
     let raw = Zeroizing::new(raw);
     let at = sender_of(a).ok_or_else(|| t("Der Server zum Senden ist nicht bekannt.", "The server for sending is not known.").to_owned())?;
-    let pass = store.password(&a.id)?;
-    smtp::deliver(&at, a.login(), &pass, &a.email, &to, &raw)?;
+    let key = oauth::key(store, a)?;
+    smtp::deliver(&at, a.login(), &key, &a.email, &to, &raw)?;
     // From here on the message is out. A missing copy is only a note.
-    Ok(match file_copy(a, &pass, sent, &id, &raw) {
+    Ok(match file_copy(a, &key, sent, &id, &raw) {
         Ok(()) => None,
         Err(e) => Some(format!("{} {e}", t("Gesendet, aber die Kopie im Ordner „Gesendet“ hat nicht geklappt:", "Sent, but filing the copy failed:"))),
     })
 }
 
-fn file_copy(a: &Account, pass: &str, sent: Option<String>, id: &str, raw: &[u8]) -> Res<()> {
+fn file_copy(a: &Account, key: &oauth::Key, sent: Option<String>, id: &str, raw: &[u8]) -> Res<()> {
     let folder = sent.ok_or_else(|| t("Es gibt keinen solchen Ordner.", "There is no such folder.").to_owned())?;
-    let mut c = Imap::connect(&a.host, a.port)?;
-    c.login(a.login(), pass)?;
+    let mut c = oauth::enter_with(a, key)?;
     // Some providers file a copy themselves, usually within a moment.
     std::thread::sleep(Duration::from_secs(2));
     c.examine(&folder)?;

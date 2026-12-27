@@ -440,7 +440,7 @@ mod tests {
     use super::*;
 
     fn account() -> Account {
-        Account { id: "a".into(), label: "x".into(), email: "me@example.org".into(), host: "h".into(), port: 993, user: String::new(), smtp: None, name: "Jörg Test".into(), reply_to: "Büro <buero@example.org>".into(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new() }
+        Account { id: "a".into(), label: "x".into(), email: "me@example.org".into(), host: "h".into(), port: 993, user: String::new(), smtp: None, name: "Jörg Test".into(), reply_to: "Büro <buero@example.org>".into(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new(), microsoft: String::new() }
     }
 
     #[test]

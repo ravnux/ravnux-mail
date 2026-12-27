@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- New: sign-in for Outlook, Hotmail and Microsoft 365 on the page of Microsoft. RAVNUX Mail never sees the password. Needs a one-time registration at Microsoft by the user, the program shows the steps
+- The access is stored encrypted, renewed on its own and only ever shown to the mail servers of Microsoft
+
 ## 0.8.0
 
 - New: RAVNUX Mail for Windows 10 and 11, 64 and 32 bit

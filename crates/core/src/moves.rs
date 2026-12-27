@@ -283,10 +283,7 @@ impl Mover {
     }
 
     fn connect(&self, store: &Store, a: &Account) -> Res<Imap> {
-        let pass = store.password(&a.id)?;
-        let mut c = Imap::connect(&a.host, a.port)?;
-        c.login(a.login(), &pass)?;
-        Ok(c)
+        crate::oauth::enter(store, a)
     }
 
     fn stop(&self, id: &str) {

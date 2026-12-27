@@ -13,6 +13,7 @@ pub mod html;
 pub mod imap;
 pub mod message;
 pub mod net;
+pub mod oauth;
 pub mod pgp;
 pub mod safety;
 pub mod secret;

@@ -14,6 +14,7 @@ mail-auth = { version = "0.17.3" }
 mail-parser = "1.1.0"
 pgp = "0.23.1"
 sha1 = "0.10"
+sha2 = "0.11"
 rand = { version = "0.10", features = ["thread_rng"] }
 psl = "2.1.284"
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "std", "tls12"] }

@@ -93,7 +93,8 @@ fn known(domain: &str, mx: &[String]) -> Option<Res<Found>> {
         }));
     }
     let p = list().iter().find(|p| hit(&p.domains, &p.mx))?;
-    if p.found.note == Note::Browser {
+    let smtp = p.found.smtp.as_deref().and_then(|s| s.split_once(':')).map(|s| s.0);
+    if p.found.note == Note::Browser && !(crate::oauth::serves(&p.found.host) && smtp.is_some_and(crate::oauth::serves)) {
         return Some(Err(later(&p.found.name)));
     }
     Some(Ok(p.found.clone()))
@@ -170,7 +171,9 @@ mod tests {
         assert_eq!(known("own.example", &["mx00.ionos.de".into()]).unwrap().unwrap().host, "imap.ionos.de");
         assert!(known("own.example", &["evilionos.de".into()]).is_none());
         assert!(known("tuta.com", &[]).unwrap().is_err());
-        assert!(known("outlook.com", &[]).unwrap().is_err());
+        assert_eq!(known("outlook.com", &[]).unwrap().unwrap().note, Note::Browser);
+        assert!(known("own.example", &["own-example.mail.protection.outlook.com".into()]).unwrap().is_ok());
+        assert!(known("mit.edu", &[]).unwrap().is_err());
     }
 
     #[test]

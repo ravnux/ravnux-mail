@@ -28,6 +28,8 @@ pub struct Form {
     again: String,
     own: bool,
     show: bool,
+    /// Number of the registration at Microsoft.
+    number: String,
 }
 
 /// Takes the password out of the field, nothing stays behind in the window.
@@ -249,6 +251,8 @@ pub fn account(app: &mut App, ui: &mut Ui, s: &Snap) {
         app.engine.send(Cmd::Find(mail.clone()));
     }
     title(ui, t("Konto hinzufügen", "Add account"), t("RAVNUX Mail sucht den Server zu deiner Adresse", "RAVNUX Mail finds the server for your address"));
+    let number = ravnux_mail_core::oauth::number(&app.form.number);
+    let browser = found.as_ref().is_some_and(|f| f.note == Note::Browser);
     let wide = ui.available_width() > 760.0;
     let w = if wide { (ui.available_width() - 64.0) / 2.0 } else { ui.available_width() }.min(440.0);
     let left = |app: &mut App, ui: &mut Ui| {
@@ -278,6 +282,35 @@ pub fn account(app: &mut App, ui: &mut Ui, s: &Snap) {
                 if let Some(f) = &found {
                     first_steps(ui, f);
                 }
+            }
+            if ready && browser {
+                card(ui, EMPTY, |ui| {
+                    ui.horizontal(|ui| {
+                        symbol(ui, icons::SHIELD, 22.0, TEXT);
+                        ui.label(RichText::new(t("Anmeldung bei Microsoft", "Sign-in at Microsoft")).font(bold(17.0)));
+                    });
+                    ui.add(Label::new(RichText::new(t("Du meldest dich in deinem Browser an, RAVNUX Mail sieht dein Passwort nie. Microsoft verlangt dafür einmalig eine eigene Nummer für das Programm:", "You sign in in your browser, RAVNUX Mail never sees your password. Microsoft requires a number of your own for the program once:")).color(MUTED)).wrap());
+                    for (i, x) in [
+                        t("Seite öffnen und anmelden. Microsoft verlangt ein kostenloses Azure-Konto, zur Prüfung mit einer Karte", "Open the page and sign in. Microsoft requires a free Azure account, with a card for verification"),
+                        t("„App registrations“, dann „New registration“, als Name „RAVNUX Mail“", "“App registrations”, then “New registration”, with the name “RAVNUX Mail”"),
+                        t("Bei den Kontotypen „Any Entra ID Tenant + Personal Microsoft accounts“ wählen", "For the account types choose “Any Entra ID Tenant + Personal Microsoft accounts”"),
+                        t("Bei „Redirect URI“ „Public client/native“ wählen und http://localhost eintragen", "For “Redirect URI” choose “Public client/native” and enter http://localhost"),
+                        t("Registrieren und die „Application (client) ID“ hier einfügen", "Register and paste the “Application (client) ID” here"),
+                    ].iter().enumerate() {
+                        ui.add(Label::new(format!("{}.  {x}", i + 1)).wrap());
+                    }
+                    ui.add_space(4.0);
+                    if plain(ui, icons::OPEN, t("Seite öffnen", "Open page")).clicked() {
+                        util::open_link("https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade");
+                    }
+                });
+                ui.add_space(12.0);
+                field(ui, "Application (client) ID", &mut app.form.number, false);
+                if !app.form.number.trim().is_empty() && number.is_none() {
+                    ui.label(RichText::new(t("Diese Nummer ist nicht vollständig.", "This number is not complete.")).color(ACCENT_TEXT));
+                    ui.add_space(6.0);
+                }
+            } else if ready {
                 let show = app.form.show;
                 field(ui, t("Passwort", "Password"), &mut app.form.pass, !show);
                 if quiet(ui, if show { icons::HIDDEN } else { icons::EYE }, if show { t("Passwort verbergen", "Hide password") } else { t("Passwort anzeigen", "Show password") }).clicked() {
@@ -300,7 +333,17 @@ pub fn account(app: &mut App, ui: &mut Ui, s: &Snap) {
         }
         let ready = !app.form.host.trim().is_empty();
         ui.horizontal(|ui| {
-            if ready || app.form.manual {
+            if s.waiting {
+                if plain(ui, icons::CLOSE, t("Anmeldung abbrechen", "Cancel sign-in")).clicked() {
+                    app.engine.send(Cmd::Leave);
+                }
+                return;
+            }
+            if let Some(f) = found.as_ref().filter(|_| browser) {
+                if primary(ui, icons::LINK, t("Mit Microsoft anmelden", "Sign in with Microsoft"), !busy && number.is_some()).clicked() {
+                    app.engine.send(Cmd::Microsoft { label: app.form.label.clone(), email: mail.clone(), name: app.form.name.clone(), number: number.clone().unwrap_or_default(), found: f.clone() });
+                }
+            } else if ready || app.form.manual {
                 let port = app.form.port.trim().parse::<u16>().ok().filter(|p| *p > 0);
                 let ok = !busy && ready && port.is_some() && !app.form.pass.is_empty() && app.form.email.contains('@');
                 if primary(ui, icons::LINK, t("Konto verbinden", "Connect account"), ok).clicked() {

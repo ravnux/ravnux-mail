@@ -30,7 +30,7 @@ fn people(raw: &[u8]) -> Vec<pgp::Person> {
 }
 
 fn account() -> Account {
-    Account { id: "1".into(), label: String::new(), email: "me@example.org".into(), host: "h".into(), port: 993, user: String::new(), smtp: None, name: "Me".into(), reply_to: String::new(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new() }
+    Account { id: "1".into(), label: String::new(), email: "me@example.org".into(), host: "h".into(), port: 993, user: String::new(), smtp: None, name: "Me".into(), reply_to: String::new(), signature: String::new(), sign_new_only: false, sign_new: String::new(), sign_answer: String::new(), microsoft: String::new() }
 }
 
 #[test]

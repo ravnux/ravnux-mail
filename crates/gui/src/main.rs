@@ -84,6 +84,7 @@ pub struct Snap {
     pub progress: (u8, String),
     pub busy: bool,
     pub hint: Option<String>,
+    pub waiting: bool,
     pub keyring: bool,
     pub accounts: Vec<Account>,
     pub settings: Settings,
@@ -401,7 +402,7 @@ impl App {
 
     pub fn snap(&self) -> Snap {
         let g = lock(&self.engine.shared);
-        Snap { phase: g.phase.clone(), progress: g.progress.clone(), busy: g.busy, hint: g.hint.clone(), keyring: g.keyring, accounts: g.accounts.clone(), settings: g.settings, book: g.book.clone(), folders: g.folders.clone(), mails: g.mails.clone(), status: g.status.clone(), setup: g.setup.clone(), open: g.open.clone(), drafts: g.drafts.clone(), outbox: g.outbox.clone(), ops: g.ops.len(), unseen: g.unseen.clone(), sent: g.sent, looked: g.looked, look_next: g.look_next, keys: g.keys.clone(), locked: g.locked.clone(), asked: g.asked.clone(), tool: g.tool.clone(), update: g.update.clone() }
+        Snap { phase: g.phase.clone(), progress: g.progress.clone(), busy: g.busy, hint: g.hint.clone(), waiting: g.waiting, keyring: g.keyring, accounts: g.accounts.clone(), settings: g.settings, book: g.book.clone(), folders: g.folders.clone(), mails: g.mails.clone(), status: g.status.clone(), setup: g.setup.clone(), open: g.open.clone(), drafts: g.drafts.clone(), outbox: g.outbox.clone(), ops: g.ops.len(), unseen: g.unseen.clone(), sent: g.sent, looked: g.looked, look_next: g.look_next, keys: g.keys.clone(), locked: g.locked.clone(), asked: g.asked.clone(), tool: g.tool.clone(), update: g.update.clone() }
     }
 
     pub fn languages(&mut self, ui: &mut Ui, small: bool) {
